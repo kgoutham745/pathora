@@ -1,0 +1,179 @@
+'use client';
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+import { LabRecord, UserProfile } from '@/types/pathology';
+import {
+  getCachedLabContext,
+  getPendingOutboxCount,
+  refreshLabContextFromSupabase,
+  saveCachedLabContext,
+  trySyncOutbox,
+} from '@/lib/offline/sync';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { clearDemoSession } from '@/lib/demo/sandbox';
+import { getOfflineDB } from '@/lib/offline/db';
+
+interface AppContextValue {
+  profile: UserProfile | null;
+  lab: LabRecord | null;
+  loading: boolean;
+  isOnline: boolean;
+  isSyncing: boolean;
+  pendingSyncCount: number;
+  supabaseConfigured: boolean;
+  refreshContext: () => Promise<void>;
+  setLabLocal: (lab: LabRecord) => Promise<void>;
+  syncNow: () => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [lab, setLab] = useState<LabRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isOnline, setIsOnline] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const supabaseConfigured = isSupabaseConfigured();
+
+  const refreshPendingCount = useCallback(async () => {
+    try {
+      const count = await getPendingOutboxCount();
+      setPendingSyncCount(count);
+    } catch {
+      // Ignore SSR/non-browser
+    }
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const result = await trySyncOutbox();
+      setPendingSyncCount(result.remaining);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
+
+  const refreshContext = useCallback(async () => {
+    setLoading(true);
+    try {
+      const cached = await getCachedLabContext();
+      if (cached) {
+        setProfile(cached.profile);
+        setLab(cached.lab);
+      }
+
+      if (supabaseConfigured && typeof navigator !== 'undefined' && navigator.onLine) {
+        const fresh = await refreshLabContextFromSupabase();
+        if (fresh) {
+          setProfile(fresh.profile);
+          setLab(fresh.lab);
+        } else if (!cached) {
+          setProfile(null);
+          setLab(null);
+        }
+      }
+      await refreshPendingCount();
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshPendingCount, supabaseConfigured]);
+
+  const setLabLocal = useCallback(
+    async (nextLab: LabRecord) => {
+      setLab(nextLab);
+      if (profile) {
+        await saveCachedLabContext(profile, nextLab);
+      }
+    },
+    [profile]
+  );
+
+  const signOut = useCallback(async () => {
+    await clearDemoSession();
+    const db = getOfflineDB();
+    await db.labContext.clear();
+    if (supabaseConfigured) {
+      try {
+        const supabase = createClient();
+        await supabase.auth.signOut();
+      } catch {
+        // Offline signout still clears local session
+      }
+    }
+    setProfile(null);
+    setLab(null);
+  }, [supabaseConfigured]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    setIsOnline(navigator.onLine);
+    void refreshContext();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      void syncNow().then(() => refreshContext());
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    const interval = window.setInterval(() => {
+      void refreshPendingCount();
+      if (navigator.onLine) {
+        void syncNow();
+      }
+    }, 20000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.clearInterval(interval);
+    };
+  }, [refreshContext, refreshPendingCount, syncNow]);
+
+  return (
+    <AppContext.Provider
+      value={{
+        profile,
+        lab,
+        loading,
+        isOnline,
+        isSyncing,
+        pendingSyncCount,
+        supabaseConfigured,
+        refreshContext,
+        setLabLocal,
+        syncNow,
+        signOut,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useAppContext(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error('useAppContext must be used inside AppProvider');
+  }
+  return ctx;
+}

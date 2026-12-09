@@ -1,0 +1,513 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Edit3,
+  FlaskConical,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { AppShell } from '@/components/layout/AppShell';
+import { useAppContext } from '@/components/providers/AppProvider';
+import {
+  loadTestTemplates,
+  saveTemplateOfflineFirst,
+} from '@/lib/offline/sync';
+import {
+  ParameterInputType,
+  TestParameter,
+  TestTemplate,
+} from '@/types/pathology';
+
+export default function TestCatalogPage() {
+  const { lab } = useAppContext();
+  const [templates, setTemplates] = useState<TestTemplate[]>([]);
+  const [editing, setEditing] = useState<TestTemplate | null>(null);
+  const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    void loadTestTemplates(lab?.id ?? null).then(setTemplates);
+  }, [lab?.id]);
+
+  const startNewTest = () => {
+    setEditing({
+      id: crypto.randomUUID(),
+      labId: lab?.id ?? 'demo-lab-001',
+      department: 'Biochemistry',
+      name: '',
+      code: '',
+      sampleType: 'Serum',
+      method: '',
+      price: 200,
+      notesTemplate: '',
+      isActive: true,
+      parameters: [
+        {
+          id: crypto.randomUUID(),
+          key: 'param_1',
+          name: '',
+          inputType: 'numeric',
+          unit: '',
+          decimals: 1,
+          referenceRanges: [{ sex: 'all', min: 0, max: 10, displayText: '0 - 10' }],
+          sortOrder: 1,
+        },
+      ],
+    });
+  };
+
+  const startCustomize = (tpl: TestTemplate) => {
+    // If editing a global master test, create a lab-scoped override copy
+    if (tpl.labId === null) {
+      setEditing({
+        ...tpl,
+        id: crypto.randomUUID(),
+        labId: lab?.id ?? 'demo-lab-001',
+        sourceMasterId: tpl.id,
+        parameters: tpl.parameters.map((p) => ({
+          ...p,
+          referenceRanges: p.referenceRanges.map((r) => ({ ...r })),
+        })),
+      });
+    } else {
+      setEditing(structuredClone(tpl));
+    }
+  };
+
+  const addParameterRow = () => {
+    if (!editing) return;
+    const idx = editing.parameters.length + 1;
+    const nextParam: TestParameter = {
+      id: crypto.randomUUID(),
+      key: `param_${idx}`,
+      name: '',
+      inputType: 'numeric',
+      unit: '',
+      decimals: 1,
+      referenceRanges: [{ sex: 'all', displayText: '' }],
+      sortOrder: idx,
+    };
+    setEditing({ ...editing, parameters: [...editing.parameters, nextParam] });
+  };
+
+  const handleSaveTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    await saveTemplateOfflineFirst(editing);
+    const updated = await loadTestTemplates(lab?.id ?? null);
+    setTemplates(updated);
+    setEditing(null);
+    setSavedMsg(`Saved "${editing.name}" to your lab test catalog.`);
+  };
+
+  return (
+    <AppShell requireRole="lab">
+      <div className="space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              Lab Test Catalog &amp; Custom Builder
+            </h1>
+            <p className="text-sm text-slate-600">
+              Customize reference ranges/units on standard tests or create brand-new tests with formulas.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={startNewTest}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+          >
+            <Plus className="h-4 w-4" />
+            Create Custom Test
+          </button>
+        </div>
+
+        {savedMsg && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{savedMsg}</span>
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {templates.map((tpl) => (
+            <div
+              key={tpl.id}
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-md bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-800">
+                    {tpl.code}
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {tpl.labId ? 'Lab Customized' : 'Master Catalog'}
+                  </span>
+                </div>
+                <h2 className="mt-2 font-bold text-slate-900">{tpl.name}</h2>
+                <p className="text-xs text-slate-500">
+                  {tpl.department} • {tpl.parameters.length} parameters •{' '}
+                  {tpl.sampleType}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => startCustomize(tpl)}
+                className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                {tpl.labId ? 'Edit Test' : 'Customize for Lab'}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Test Builder / Customizer Modal */}
+        {editing && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+            <form
+              onSubmit={handleSaveTemplate}
+              className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FlaskConical className="h-5 w-5 text-teal-700" />
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {editing.name || 'New Custom Pathology Test'}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Test Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editing.name}
+                    onChange={(e) =>
+                      setEditing({ ...editing, name: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Short Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editing.code}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        code: e.target.value.toUpperCase(),
+                      })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Department
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editing.department}
+                    onChange={(e) =>
+                      setEditing({ ...editing, department: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Sample Type
+                  </label>
+                  <input
+                    type="text"
+                    value={editing.sampleType}
+                    onChange={(e) =>
+                      setEditing({ ...editing, sampleType: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Method
+                  </label>
+                  <input
+                    type="text"
+                    value={editing.method ?? ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, method: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-5">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Parameters ({editing.parameters.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={addParameterRow}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Parameter
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {editing.parameters.map((param, idx) => (
+                    <div
+                      key={param.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+                    >
+                      <div className="grid gap-2 sm:grid-cols-12">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Parameter Name"
+                          value={param.name}
+                          onChange={(e) => {
+                            const next = [...editing.parameters];
+                            next[idx] = { ...param, name: e.target.value };
+                            setEditing({ ...editing, parameters: next });
+                          }}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-4"
+                        />
+                        <input
+                          type="text"
+                          required
+                          placeholder="key (e.g. vit_d)"
+                          value={param.key}
+                          onChange={(e) => {
+                            const next = [...editing.parameters];
+                            next[idx] = {
+                              ...param,
+                              key: e.target.value.replace(/[^a-zA-Z0-9_]/g, '_'),
+                            };
+                            setEditing({ ...editing, parameters: next });
+                          }}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                        />
+                        <select
+                          value={param.inputType}
+                          onChange={(e) => {
+                            const next = [...editing.parameters];
+                            next[idx] = {
+                              ...param,
+                              inputType: e.target.value as ParameterInputType,
+                            };
+                            setEditing({ ...editing, parameters: next });
+                          }}
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs sm:col-span-2"
+                        >
+                          <option value="numeric">Numeric</option>
+                          <option value="select">Select List</option>
+                          <option value="calculated">Calculated</option>
+                          <option value="text">Short Text</option>
+                          <option value="rich_text">Narrative</option>
+                          <option value="section_header">Section Header</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Unit"
+                          value={param.unit ?? ''}
+                          onChange={(e) => {
+                            const next = [...editing.parameters];
+                            next[idx] = { ...param, unit: e.target.value };
+                            setEditing({ ...editing, parameters: next });
+                          }}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing({
+                              ...editing,
+                              parameters: editing.parameters.filter(
+                                (_, i) => i !== idx
+                              ),
+                            });
+                          }}
+                          className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 sm:col-span-2"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      {param.inputType === 'calculated' && (
+                        <input
+                          type="text"
+                          placeholder="Formula using parameter keys, e.g. (hb / rbc) * 10"
+                          value={param.formula ?? ''}
+                          onChange={(e) => {
+                            const next = [...editing.parameters];
+                            next[idx] = { ...param, formula: e.target.value };
+                            setEditing({ ...editing, parameters: next });
+                          }}
+                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                        />
+                      )}
+
+                      {param.inputType === 'select' && (
+                        <input
+                          type="text"
+                          placeholder="Comma-separated options, e.g. Negative, Positive"
+                          value={(param.options ?? []).join(', ')}
+                          onChange={(e) => {
+                            const next = [...editing.parameters];
+                            next[idx] = {
+                              ...param,
+                              options: e.target.value
+                                .split(',')
+                                .map((s) => s.trim())
+                                .filter(Boolean),
+                            };
+                            setEditing({ ...editing, parameters: next });
+                          }}
+                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      )}
+
+                      {(param.inputType === 'numeric' ||
+                        param.inputType === 'calculated') && (
+                        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="Min (Normal)"
+                            value={param.referenceRanges[0]?.min ?? ''}
+                            onChange={(e) => {
+                              const next = [...editing.parameters];
+                              const base = param.referenceRanges[0] ?? {
+                                sex: 'all' as const,
+                                displayText: '',
+                              };
+                              const val =
+                                e.target.value === ''
+                                  ? undefined
+                                  : Number(e.target.value);
+                              next[idx] = {
+                                ...param,
+                                referenceRanges: [
+                                  {
+                                    ...base,
+                                    min: val,
+                                    displayText:
+                                      val !== undefined && base.max !== undefined
+                                        ? `${val} - ${base.max}`
+                                        : base.displayText,
+                                  },
+                                  ...param.referenceRanges.slice(1),
+                                ],
+                              };
+                              setEditing({ ...editing, parameters: next });
+                            }}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="Max (Normal)"
+                            value={param.referenceRanges[0]?.max ?? ''}
+                            onChange={(e) => {
+                              const next = [...editing.parameters];
+                              const base = param.referenceRanges[0] ?? {
+                                sex: 'all' as const,
+                                displayText: '',
+                              };
+                              const val =
+                                e.target.value === ''
+                                  ? undefined
+                                  : Number(e.target.value);
+                              next[idx] = {
+                                ...param,
+                                referenceRanges: [
+                                  {
+                                    ...base,
+                                    max: val,
+                                    displayText:
+                                      base.min !== undefined && val !== undefined
+                                        ? `${base.min} - ${val}`
+                                        : base.displayText,
+                                  },
+                                  ...param.referenceRanges.slice(1),
+                                ],
+                              };
+                              setEditing({ ...editing, parameters: next });
+                            }}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Display Range Text"
+                            value={param.referenceRanges[0]?.displayText ?? ''}
+                            onChange={(e) => {
+                              const next = [...editing.parameters];
+                              const base = param.referenceRanges[0] ?? {
+                                sex: 'all' as const,
+                                displayText: '',
+                              };
+                              next[idx] = {
+                                ...param,
+                                referenceRanges: [
+                                  { ...base, displayText: e.target.value },
+                                  ...param.referenceRanges.slice(1),
+                                ],
+                              };
+                              setEditing({ ...editing, parameters: next });
+                            }}
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                >
+                  <Save className="h-4 w-4" />
+                  Save Test Template
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    </AppShell>
+  );
+}

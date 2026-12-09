@@ -1,0 +1,11 @@
+-- Optional Seed Script for Global Master Pathology Test Templates
+-- Run after 0001_initial_schema.sql in Supabase SQL Editor.
+-- Note: The Pathora app also bundles these master templates client-side so
+-- labs can start immediately even before seeding or while offline.
+
+-- To create your first Super Admin user:
+-- 1. Create a user in Supabase Dashboard -> Authentication -> Users
+-- 2. Run (replace UUID and email):
+--    insert into public.profiles (id, lab_id, role, full_name, email)
+--    values ('<AUTH_USER_UUID>', null, 'super_admin', 'Platform Admin', 'admin@pathora.local')
+--    on conflict (id) do update set role = 'super_admin';

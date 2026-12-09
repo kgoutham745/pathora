@@ -1,0 +1,241 @@
+'use client';
+
+import React, { useEffect } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Activity,
+  Building2,
+  ClipboardList,
+  FilePlus2,
+  FlaskConical,
+  LogOut,
+  RefreshCw,
+  Settings,
+  ShieldAlert,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import { useAppContext } from '@/components/providers/AppProvider';
+import { cn, isSubscriptionActive } from '@/lib/utils';
+
+export function AppShell({
+  children,
+  requireRole,
+}: {
+  children: React.ReactNode;
+  requireRole?: 'super_admin' | 'lab';
+}) {
+  const {
+    profile,
+    lab,
+    loading,
+    isOnline,
+    isSyncing,
+    pendingSyncCount,
+    syncNow,
+    signOut,
+  } = useAppContext();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (loading) return;
+    if (!profile) {
+      router.replace('/login');
+      return;
+    }
+    if (requireRole === 'super_admin' && profile.role !== 'super_admin') {
+      router.replace('/dashboard');
+    }
+    if (requireRole === 'lab' && profile.role === 'super_admin') {
+      router.replace('/admin');
+    }
+  }, [loading, profile, requireRole, router]);
+
+  if (loading || !profile) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="flex items-center gap-3 text-slate-600">
+          <FlaskConical className="h-6 w-6 animate-pulse text-teal-700" />
+          <span className="text-sm font-medium">Loading Pathora workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  const isSuperAdmin = profile.role === 'super_admin';
+  const subscriptionOk =
+    isSuperAdmin ||
+    !lab ||
+    isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
+
+  const navItems = isSuperAdmin
+    ? [{ href: '/admin', label: 'Labs & Plans', icon: Building2 }]
+    : [
+        { href: '/dashboard', label: 'Overview', icon: Activity },
+        { href: '/reports/new', label: 'New Report', icon: FilePlus2 },
+        { href: '/reports', label: 'History', icon: ClipboardList },
+        { href: '/settings/tests', label: 'Test Catalog', icon: FlaskConical },
+        { href: '/settings', label: 'Lab Settings', icon: Settings },
+      ];
+
+  const handleLogout = async () => {
+    await signOut();
+    router.push('/login');
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-0">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link
+              href={isSuperAdmin ? '/admin' : '/dashboard'}
+              className="flex items-center gap-2.5"
+            >
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
+                <FlaskConical className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-base font-bold leading-tight text-slate-900">
+                  Pathora
+                </div>
+                <div className="max-w-[160px] truncate text-xs text-slate-500 sm:max-w-xs">
+                  {isSuperAdmin ? 'Platform Super Admin' : lab?.name ?? 'Lab Workspace'}
+                </div>
+              </div>
+            </Link>
+          </div>
+
+          {/* Desktop Navigation */}
+          <nav className="hidden items-center gap-1 md:flex">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active =
+                pathname === item.href ||
+                (item.href !== '/dashboard' &&
+                  item.href !== '/reports' &&
+                  pathname.startsWith(item.href));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    'flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                    active
+                      ? 'bg-teal-50 text-teal-800'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Status & User Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              title={
+                isOnline
+                  ? pendingSyncCount > 0
+                    ? 'Click to sync pending offline reports'
+                    : 'Online & Synced'
+                  : 'Offline mode — reports saved locally'
+              }
+              className={cn(
+                'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                !isOnline
+                  ? 'border-amber-300 bg-amber-50 text-amber-800'
+                  : pendingSyncCount > 0
+                  ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              )}
+            >
+              {!isOnline ? (
+                <>
+                  <WifiOff className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Offline</span>
+                </>
+              ) : isSyncing ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  <span className="hidden sm:inline">Syncing...</span>
+                </>
+              ) : (
+                <>
+                  <Wifi className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {pendingSyncCount > 0 ? `${pendingSyncCount} Pending` : 'Synced'}
+                  </span>
+                </>
+              )}
+              {pendingSyncCount > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white sm:hidden">
+                  {pendingSyncCount}
+                </span>
+              )}
+            </button>
+
+            <div className="hidden text-right sm:block">
+              <div className="text-xs font-semibold text-slate-800">
+                {profile.fullName}
+              </div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-500">
+                {profile.role.replace('_', ' ')}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              title="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Subscription Warning Banner */}
+        {!subscriptionOk && (
+          <div className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-center text-xs font-medium text-rose-800">
+            <ShieldAlert className="mr-1.5 inline h-4 w-4" />
+            Lab subscription is {lab?.subscriptionStatus}. You can view past reports, but creating or editing reports is paused until renewed by your administrator.
+          </div>
+        )}
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">
+        {children}
+      </main>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 flex border-t border-slate-200 bg-white md:hidden print:hidden">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.href;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                'flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium',
+                active ? 'text-teal-700' : 'text-slate-500'
+              )}
+            >
+              <Icon className="h-5 w-5" />
+              <span className="truncate max-w-[68px]">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
