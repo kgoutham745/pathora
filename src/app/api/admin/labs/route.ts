@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { mapLabRow } from '@/lib/supabase/mappers';
 
 async function verifySuperAdmin() {
@@ -20,7 +19,7 @@ async function verifySuperAdmin() {
   if (!profile || !profile.is_active || profile.role !== 'super_admin') {
     return null;
   }
-  return user;
+  return { user, supabase };
 }
 
 const createLabSchema = z.object({
@@ -50,17 +49,17 @@ const updateLabSchema = z.object({
 
 export async function GET() {
   try {
-    const adminUser = await verifySuperAdmin();
-    if (!adminUser) {
+    const authCtx = await verifySuperAdmin();
+    if (!authCtx) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const admin = createAdminSupabaseClient();
+    const { supabase } = authCtx;
     const [{ data: labs, error }, { data: profiles }, { data: reports }] =
       await Promise.all([
-        admin.from('labs').select('*').order('created_at', { ascending: false }),
-        admin.from('profiles').select('id, lab_id'),
-        admin.from('reports').select('id, lab_id'),
+        supabase.from('labs').select('*').order('created_at', { ascending: false }),
+        supabase.from('profiles').select('id, lab_id'),
+        supabase.from('reports').select('id, lab_id'),
       ]);
 
     if (error) {
@@ -98,8 +97,8 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const adminUser = await verifySuperAdmin();
-    if (!adminUser) {
+    const authCtx = await verifySuperAdmin();
+    if (!authCtx) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -112,8 +111,8 @@ export async function POST(req: Request) {
     }
 
     const body = parsed.data;
-    const admin = createAdminSupabaseClient();
-    const { data, error } = await admin
+    const { supabase } = authCtx;
+    const { data, error } = await supabase
       .from('labs')
       .insert({
         name: body.name,
@@ -147,8 +146,8 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const adminUser = await verifySuperAdmin();
-    if (!adminUser) {
+    const authCtx = await verifySuperAdmin();
+    if (!authCtx) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -173,8 +172,8 @@ export async function PATCH(req: Request) {
     if (body.monthlyReportLimit !== undefined)
       updates.monthly_report_limit = body.monthlyReportLimit;
 
-    const admin = createAdminSupabaseClient();
-    const { data, error } = await admin
+    const { supabase } = authCtx;
+    const { data, error } = await supabase
       .from('labs')
       .update(updates)
       .eq('id', body.id)

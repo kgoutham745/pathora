@@ -20,7 +20,7 @@ async function verifySuperAdmin() {
   if (!profile || !profile.is_active || profile.role !== 'super_admin') {
     return null;
   }
-  return user;
+  return { user, supabase };
 }
 
 const createUserSchema = z.object({
@@ -42,16 +42,16 @@ const updateUserSchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    const adminUser = await verifySuperAdmin();
-    if (!adminUser) {
+    const authCtx = await verifySuperAdmin();
+    if (!authCtx) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
     const labId = searchParams.get('labId');
 
-    const admin = createAdminSupabaseClient();
-    let query = admin
+    const { supabase } = authCtx;
+    let query = supabase
       .from('profiles')
       .select('*')
       .order('created_at', { ascending: false });
@@ -162,8 +162,8 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const adminUser = await verifySuperAdmin();
-    if (!adminUser) {
+    const authCtx = await verifySuperAdmin();
+    if (!authCtx) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -183,8 +183,8 @@ export async function PATCH(req: Request) {
     if (body.qualification !== undefined)
       updates.qualification = body.qualification;
 
-    const admin = createAdminSupabaseClient();
-    const { data, error } = await admin
+    const { supabase } = authCtx;
+    const { data, error } = await supabase
       .from('profiles')
       .update(updates)
       .eq('id', body.id)
