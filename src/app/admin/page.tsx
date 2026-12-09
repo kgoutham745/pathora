@@ -290,6 +290,13 @@ export default function SuperAdminPage() {
   };
 
   const handleToggleUserActive = async (user: UserProfile) => {
+    if (
+      user.isActive &&
+      typeof window !== 'undefined' &&
+      !window.confirm(`Disable login access for ${user.email}?`)
+    ) {
+      return;
+    }
     try {
       if (!supabaseConfigured) {
         const stored = localStorage.getItem('pathora_demo_users');
@@ -631,18 +638,30 @@ export default function SuperAdminPage() {
                               {u.qualification ? ` • ${u.qualification}` : ''}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleUserActive(u)}
-                            className={cn(
-                              'rounded-lg border px-2.5 py-1 text-xs font-medium',
-                              u.isActive
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                : 'border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200'
-                            )}
-                          >
-                            {u.isActive ? 'Active' : 'Disabled'}
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={cn(
+                                'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                                u.isActive
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              )}
+                            >
+                              {u.isActive ? 'Active' : 'Disabled'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleUserActive(u)}
+                              className={cn(
+                                'rounded-lg border px-2.5 py-1 text-xs font-medium',
+                                u.isActive
+                                  ? 'border-slate-300 bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-700'
+                                  : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                              )}
+                            >
+                              {u.isActive ? 'Disable' : 'Enable'}
+                            </button>
+                          </div>
                         </div>
                       ))
                     )}
