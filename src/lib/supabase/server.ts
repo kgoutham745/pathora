@@ -3,15 +3,17 @@ import { cookies } from 'next/headers';
 
 export async function createServerSupabaseClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const publicKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!url || !anonKey) {
+  if (!url || !publicKey) {
     throw new Error('Supabase server environment variables are not configured.');
   }
 
   const cookieStore = await cookies();
 
-  return createServerClient(url, anonKey, {
+  return createServerClient(url, publicKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -20,7 +22,7 @@ export async function createServerSupabaseClient() {
         cookiesToSet: {
           name: string;
           value: string;
-          options?: CookieOptions;
+          options: CookieOptions;
         }[]
       ) {
         try {

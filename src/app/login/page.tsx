@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
+  CheckCircle2,
   FlaskConical,
   Lock,
   Mail,
@@ -15,18 +16,42 @@ import { createClient } from '@/lib/supabase/client';
 import { useAppContext } from '@/components/providers/AppProvider';
 import { activateDemoSession } from '@/lib/demo/sandbox';
 
-export default function LoginPage() {
+function LoginFormContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { supabaseConfigured, refreshContext } = useAppContext();
 
+  const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+
+  useEffect(() => {
+    if (searchParams.get('error') === 'inactive') {
+      setError('Your account has been deactivated by your lab administrator.');
+    }
+  }, [searchParams]);
+
+  const getSafeNext = (role?: string): string => {
+    const nextParam = searchParams.get('next');
+    if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
+      if (role === 'super_admin' && !nextParam.startsWith('/admin')) {
+        return '/admin';
+      }
+      if (role !== 'super_admin' && nextParam.startsWith('/admin')) {
+        return '/dashboard';
+      }
+      return nextParam;
+    }
+    return role === 'super_admin' ? '/admin' : '/dashboard';
+  };
 
   const handleSupabaseLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfoMsg('');
     setSubmitting(true);
 
     try {
@@ -41,13 +66,11 @@ export default function LoginPage() {
         return;
       }
 
-      await refreshContext();
-
       const { data: profile } = await supabase
         .from('profiles')
         .select('role, is_active')
         .eq('id', data.user.id)
-        .single();
+        .maybeSingle();
 
       if (profile && !profile.is_active) {
         await supabase.auth.signOut();
@@ -55,14 +78,40 @@ export default function LoginPage() {
         return;
       }
 
-      if (profile?.role === 'super_admin') {
-        router.push('/admin');
-      } else {
-        router.push('/dashboard');
-      }
+      await refreshContext();
+      router.push(getSafeNext(profile?.role));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to sign in right now.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setInfoMsg('');
+    setSubmitting(true);
+
+    try {
+      const supabase = createClient();
+      const redirectTo = `${window.location.origin}/auth/callback?next=/auth/update-password`;
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo }
+      );
+      if (resetErr) {
+        setError(resetErr.message);
+        return;
+      }
+      setInfoMsg(
+        'If an account exists for that email, a password reset link has been sent.'
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not send reset email.'
       );
     } finally {
       setSubmitting(false);
@@ -90,7 +139,7 @@ export default function LoginPage() {
             <FlaskConical className="h-6 w-6" />
           </div>
           <h1 className="mt-4 text-2xl font-bold text-slate-900">
-            Sign in to Pathora
+            {mode === 'login' ? 'Sign in to Pathora' : 'Reset Your Password'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Diagnostic Report Generation &amp; Lab Management
@@ -99,56 +148,123 @@ export default function LoginPage() {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           {supabaseConfigured ? (
-            <form onSubmit={handleSupabaseLogin} className="space-y-4">
-              {error && (
-                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
+            mode === 'login' ? (
+              <form onSubmit={handleSupabaseLogin} className="space-y-4">
+                {error && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
 
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Email Address
-                </label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="tech@yourlab.com"
-                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-                  />
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="tech@yourlab.com"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-                  />
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="block text-sm font-medium text-slate-700">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setInfoMsg('');
+                        setMode('forgot');
+                      }}
+                      className="text-xs font-medium text-teal-700 hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-              >
-                {submitting ? 'Signing in...' : 'Sign In'}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                >
+                  {submitting ? 'Signing in...' : 'Sign In'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleForgotPassword} className="space-y-4">
+                {error && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+                {infoMsg && (
+                  <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{infoMsg}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Registered Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="tech@yourlab.com"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                >
+                  {submitting ? 'Sending...' : 'Send Reset Link'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setInfoMsg('');
+                    setMode('login');
+                  }}
+                  className="w-full text-center text-xs font-medium text-slate-600 hover:underline"
+                >
+                  Back to Sign In
+                </button>
+              </form>
+            )
           ) : (
             <div className="space-y-4">
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
@@ -221,5 +337,19 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+          Loading sign-in...
+        </div>
+      }
+    >
+      <LoginFormContent />
+    </Suspense>
   );
 }
