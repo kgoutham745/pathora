@@ -17,7 +17,7 @@ npm run dev
 Without `.env.local`, `/login` runs in **Local Offline Sandbox Mode** so you can test the Technician, Pathologist, and Super Admin workflows immediately using IndexedDB.
 
 ## Connecting Supabase & Deploying to Vercel
-1. Create a free Supabase project and run [supabase/migrations/0001_initial_schema.sql](supabase/migrations/0001_initial_schema.sql) in the SQL Editor.
+1. Create a free Supabase project and either connect this GitHub repo in **Supabase Dashboard → Integrations → GitHub** (which automatically runs `supabase/migrations/20261209172000_initial_schema.sql`), or run [20261209172000_initial_schema.sql](supabase/migrations/20261209172000_initial_schema.sql) in the Supabase SQL Editor.
 2. Create your first Super Admin user in **Supabase Auth -> Users**, then run:
    ```sql
    insert into public.profiles (id, lab_id, role, full_name, email)
