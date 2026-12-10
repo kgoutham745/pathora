@@ -1,20 +1,35 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  Activity,
+  BarChart3,
+  Calendar,
+  CalendarDays,
   CheckCircle2,
   ClipboardList,
   Clock,
   FilePlus2,
   FlaskConical,
   Settings,
+  ShieldAlert,
+  Timer,
+  TrendingDown,
+  TrendingUp,
+  Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
 import { loadLabReports, loadTestTemplates } from '@/lib/offline/sync';
+import { computeDashboardMetrics } from '@/lib/pathology/dashboard-metrics';
+import {
+  canUserEditLabCatalog,
+  canUserManageLabSettings,
+  canUserManageLabUsers,
+} from '@/lib/pathology/permissions';
 import { LabReport } from '@/types/pathology';
-import { cn, formatDateTime } from '@/lib/utils';
+import { cn, formatDateTime, isSubscriptionActive } from '@/lib/utils';
 
 export default function LabDashboardPage() {
   const { lab, profile } = useAppContext();
@@ -27,14 +42,61 @@ export default function LabDashboardPage() {
     void loadTestTemplates(lab.id).then((t) => setTemplateCount(t.length));
   }, [lab?.id]);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const todayReports = reports.filter((r) => r.createdAt.startsWith(todayStr));
-  const pendingVerification = reports.filter((r) => r.status !== 'verified');
-  const verifiedCount = reports.filter((r) => r.status === 'verified').length;
+  const metrics = useMemo(() => computeDashboardMetrics(reports), [reports]);
+  const monthlyLimit = lab?.monthlyReportLimit || 500;
+  const monthlyUsagePct = Math.min(
+    100,
+    Math.round((metrics.thisMonthCount / monthlyLimit) * 100)
+  );
+  const maxTopTestCount = metrics.topTests[0]?.count || 1;
+  const avgTurnaroundLabel =
+    metrics.avgTurnaroundMinutes === null
+      ? '—'
+      : metrics.avgTurnaroundMinutes < 60
+      ? `${metrics.avgTurnaroundMinutes} min`
+      : `${(metrics.avgTurnaroundMinutes / 60).toFixed(1)} hr`;
+
+  const isDisabled = profile ? !profile.isActive : false;
+  const subscriptionOk =
+    !lab || isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
+  const canEditCatalog = canUserEditLabCatalog(profile);
+  const canManageSettings = canUserManageLabSettings(profile);
+  const canManageUsers = canUserManageLabUsers(profile);
 
   return (
     <AppShell requireRole="lab">
       <div className="space-y-6">
+        {isDisabled && (
+          <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900 shadow-sm">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+            <div>
+              <h2 className="text-sm font-bold">Account is Disabled</h2>
+              <p className="mt-0.5 text-xs text-rose-800">
+                Your account has been disabled and cannot perform any operations
+                right now. Please contact your lab administrator or Pathora
+                support team to restore access.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!isDisabled && !subscriptionOk && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-sm">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <h2 className="text-sm font-bold">
+                Account Subscription Expired
+              </h2>
+              <p className="mt-0.5 text-xs text-amber-900">
+                Your lab&apos;s subscription ({lab?.subscriptionStatus}) has
+                expired. You can still view all reports and manage records, but
+                creating new PDFs or printing reports is disabled. Please contact
+                your administrator or support team to renew your subscription.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
@@ -44,17 +106,94 @@ export default function LabDashboardPage() {
               {lab?.name} • {templateCount} active test panels ready (online &amp; offline)
             </p>
           </div>
-          <Link
-            href="/reports/new"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
-          >
-            <FilePlus2 className="h-4 w-4" />
-            Generate New Report
-          </Link>
+          {isDisabled ? (
+            <span className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500">
+              <FilePlus2 className="h-4 w-4" />
+              Account Disabled
+            </span>
+          ) : (
+            <Link
+              href="/reports/new"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Generate New Report
+            </Link>
+          )}
         </div>
 
         {/* Summary KPI Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {/* This Month Reports + Monthly Quota */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500">
+              <span className="text-xs font-semibold uppercase tracking-wide">
+                This Month ({metrics.thisMonthLabel})
+              </span>
+              <CalendarDays className="h-4 w-4 text-teal-700" />
+            </div>
+            <div className="mt-2 flex items-baseline justify-between gap-2">
+              <span className="text-3xl font-bold text-slate-900">
+                {metrics.thisMonthCount}
+              </span>
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                  metrics.monthDeltaCount > 0
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : metrics.monthDeltaCount < 0
+                    ? 'bg-amber-50 text-amber-700'
+                    : 'bg-slate-100 text-slate-600'
+                )}
+              >
+                {metrics.monthDeltaCount > 0 ? (
+                  <TrendingUp className="h-3 w-3" />
+                ) : metrics.monthDeltaCount < 0 ? (
+                  <TrendingDown className="h-3 w-3" />
+                ) : null}
+                {metrics.monthDeltaCount >= 0
+                  ? `+${metrics.monthDeltaCount}`
+                  : metrics.monthDeltaCount}{' '}
+                vs last mo
+                {metrics.monthDeltaPercent !== null
+                  ? ` (${metrics.monthDeltaPercent > 0 ? '+' : ''}${metrics.monthDeltaPercent}%)`
+                  : ''}
+              </span>
+            </div>
+            <div className="mt-3">
+              <div className="mb-1 flex justify-between text-[11px] text-slate-500">
+                <span>Monthly Plan Usage</span>
+                <span>
+                  {metrics.thisMonthCount} / {monthlyLimit} ({monthlyUsagePct}%)
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-teal-600 transition-all"
+                  style={{ width: `${monthlyUsagePct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Last Month Reports */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500">
+              <span className="text-xs font-semibold uppercase tracking-wide">
+                Last Month ({metrics.lastMonthLabel})
+              </span>
+              <Calendar className="h-4 w-4 text-slate-600" />
+            </div>
+            <div className="mt-2 text-3xl font-bold text-slate-900">
+              {metrics.lastMonthCount}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              {metrics.lastMonthVerifiedCount} verified in{' '}
+              {metrics.lastMonthLabel}
+            </p>
+          </div>
+
+          {/* Today's Reports */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-semibold uppercase tracking-wide">
@@ -63,10 +202,15 @@ export default function LabDashboardPage() {
               <FilePlus2 className="h-4 w-4 text-teal-700" />
             </div>
             <div className="mt-2 text-3xl font-bold text-slate-900">
-              {todayReports.length}
+              {metrics.todayCount}
             </div>
+            <p className="mt-1 text-xs text-slate-500">
+              {metrics.todayVerifiedCount} verified today •{' '}
+              {metrics.thisMonthTestPanels} test panels this month
+            </p>
           </div>
 
+          {/* Pending Sign-off */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-semibold uppercase tracking-wide">
@@ -75,10 +219,14 @@ export default function LabDashboardPage() {
               <Clock className="h-4 w-4 text-amber-600" />
             </div>
             <div className="mt-2 text-3xl font-bold text-slate-900">
-              {pendingVerification.length}
+              {metrics.pendingCount}
             </div>
+            <p className="mt-1 text-xs text-slate-500">
+              {metrics.enteredCount} entered • {metrics.draftCount} draft
+            </p>
           </div>
 
+          {/* Verified Reports & Verification Rate */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-semibold uppercase tracking-wide">
@@ -86,52 +234,170 @@ export default function LabDashboardPage() {
               </span>
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             </div>
-            <div className="mt-2 text-3xl font-bold text-slate-900">
-              {verifiedCount}
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-3xl font-bold text-slate-900">
+                {metrics.verifiedCount}
+              </span>
+              <span className="text-xs font-semibold text-emerald-700">
+                {metrics.verificationRatePercent}% of {metrics.totalCount} total
+              </span>
             </div>
+            <p className="mt-1 text-xs text-slate-500">
+              {metrics.thisMonthVerifiedCount} verified this month
+            </p>
           </div>
 
+          {/* Turnaround & Subscription Plan */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-semibold uppercase tracking-wide">
-                Subscription Plan
+                Avg Turnaround &amp; Plan
               </span>
-              <FlaskConical className="h-4 w-4 text-indigo-600" />
+              <Timer className="h-4 w-4 text-indigo-600" />
             </div>
-            <div className="mt-2 text-xl font-bold capitalize text-slate-900">
-              {lab?.subscriptionPlan ?? 'trial'} ({lab?.subscriptionStatus ?? 'trial'})
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-3xl font-bold text-slate-900">
+                {avgTurnaroundLabel}
+              </span>
+              <span className="text-xs text-slate-500">
+                sample to sign-off
+              </span>
             </div>
+            <p className="mt-1 text-xs capitalize text-slate-500">
+              Plan: {lab?.subscriptionPlan ?? 'trial'} (
+              {lab?.subscriptionStatus ?? 'trial'}) • {metrics.totalTestPanels}{' '}
+              total panels
+            </p>
           </div>
         </div>
+
+        {/* Most Ordered Tests & Department Volume */}
+        {metrics.totalCount > 0 && (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <BarChart3 className="h-4 w-4 text-teal-700" />
+                  Most Requested Tests
+                </h2>
+                <span className="text-xs text-slate-500">
+                  Across all reports
+                </span>
+              </div>
+              {metrics.topTests.length === 0 ? (
+                <p className="text-xs text-slate-500">No test panels recorded yet.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {metrics.topTests.map((t) => (
+                    <div key={`${t.testCode}-${t.testName}`}>
+                      <div className="mb-1 flex items-center justify-between text-xs">
+                        <span className="truncate font-medium text-slate-700">
+                          <span className="font-bold text-slate-900">
+                            {t.testCode}
+                          </span>{' '}
+                          • {t.testName}
+                        </span>
+                        <span className="ml-2 shrink-0 font-semibold text-slate-700">
+                          {t.count}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-teal-600"
+                          style={{
+                            width: `${Math.round((t.count / maxTopTestCount) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Activity className="h-4 w-4 text-indigo-600" />
+                  Department Workload
+                </h2>
+                <span className="text-xs text-slate-500">
+                  {metrics.totalTestPanels} test panels processed
+                </span>
+              </div>
+              {metrics.departmentStats.length === 0 ? (
+                <p className="text-xs text-slate-500">No department metrics yet.</p>
+              ) : (
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {metrics.departmentStats.map((d) => (
+                    <div
+                      key={d.department}
+                      className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
+                    >
+                      <span className="truncate text-xs font-medium text-slate-700">
+                        {d.department}
+                      </span>
+                      <span className="ml-2 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-900 ring-1 ring-slate-200">
+                        {d.count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Quick Actions & Recent Reports */}
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Quick Actions</h2>
-            <Link
-              href="/reports/new"
-              className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
-            >
-              <FilePlus2 className="h-5 w-5 text-teal-700" />
-              <div>
-                <div className="text-sm font-semibold">New Lab Report</div>
-                <div className="text-xs text-slate-500">
-                  CBC, LFT, KFT, Urine, Serology &amp; more
+            {!isDisabled && (
+              <Link
+                href="/reports/new"
+                className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
+              >
+                <FilePlus2 className="h-5 w-5 text-teal-700" />
+                <div>
+                  <div className="text-sm font-semibold">New Lab Report</div>
+                  <div className="text-xs text-slate-500">
+                    CBC, LFT, KFT, Urine, Serology &amp; more
+                  </div>
                 </div>
-              </div>
-            </Link>
+              </Link>
+            )}
             <Link
               href="/settings/tests"
               className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
             >
               <FlaskConical className="h-5 w-5 text-teal-700" />
               <div>
-                <div className="text-sm font-semibold">Customize Test Catalog</div>
+                <div className="text-sm font-semibold">
+                  {canEditCatalog ? 'Customize Test Catalog' : 'View Test Catalog'}
+                </div>
                 <div className="text-xs text-slate-500">
-                  Edit reference ranges or add custom tests
+                  {canEditCatalog
+                    ? 'Edit reference ranges or add custom tests'
+                    : 'Browse standard & lab reference ranges'}
                 </div>
               </div>
             </Link>
+            {canManageUsers && (
+              <Link
+                href="/settings/users"
+                className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
+              >
+                <Users className="h-5 w-5 text-teal-700" />
+                <div>
+                  <div className="text-sm font-semibold">
+                    Lab Team &amp; Permissions
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Enable/disable staff and grant settings/catalog access
+                  </div>
+                </div>
+              </Link>
+            )}
             <Link
               href="/settings"
               className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
@@ -139,7 +405,9 @@ export default function LabDashboardPage() {
               <Settings className="h-5 w-5 text-teal-700" />
               <div>
                 <div className="text-sm font-semibold">
-                  Lab Branding &amp; Report Layout
+                  {canManageSettings
+                    ? 'Lab Branding & Report Layout'
+                    : 'View Lab Profile'}
                 </div>
                 <div className="text-xs text-slate-500">
                   Logo, signatures, margins &amp; QR settings

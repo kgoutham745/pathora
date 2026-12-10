@@ -141,7 +141,7 @@ export default function ReportHistoryPage() {
                       href={`/reports/${rep.id}`}
                       className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                     >
-                      Open / Print
+                      {rep.status === 'verified' ? 'Open / Print' : 'Open / Verify'}
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
                   </div>

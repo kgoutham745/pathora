@@ -1,16 +1,25 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   Image as ImageIcon,
   LayoutTemplate,
+  Lock,
   QrCode,
   Save,
   Signature,
+  Upload,
+  Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { SampleLabLogo } from '@/components/reports/SampleLabLogo';
+import {
+  canUserManageLabSettings,
+  canUserManageLabUsers,
+} from '@/lib/pathology/permissions';
 import {
   DEFAULT_LAB_SETTINGS,
   DEFAULT_TEMPLATE_CONFIG,
@@ -94,9 +103,12 @@ export default function LabSettingsPage() {
     }
   };
 
+  const canManageSettings = canUserManageLabSettings(profile);
+  const canManageUsers = canUserManageLabUsers(profile);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form) return;
+    if (!form || !canManageSettings) return;
     setSaving(true);
     setSavedMsg('');
     try {
@@ -126,15 +138,39 @@ export default function LabSettingsPage() {
               Configure lab branding, optional signatures, A4/pre-printed margins, and QR privacy.
             </p>
           </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? 'Saving...' : 'Save All Settings'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canManageUsers && (
+              <Link
+                href="/settings/users"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Users className="h-4 w-4 text-teal-700" />
+                Manage Team &amp; Permissions
+              </Link>
+            )}
+            {canManageSettings && (
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? 'Saving...' : 'Save All Settings'}
+              </button>
+            )}
+          </div>
         </div>
+
+        {!canManageSettings && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <span>
+              {profile && !profile.isActive
+                ? 'Your account is disabled. Lab settings are read-only.'
+                : 'Read-only view: Only the Lab Admin or staff granted Settings permission can modify lab settings.'}
+            </span>
+          </div>
+        )}
 
         {savedMsg && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
@@ -143,7 +179,7 @@ export default function LabSettingsPage() {
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <fieldset disabled={!canManageSettings} className="grid gap-6 lg:grid-cols-2">
           {/* Lab Identity & Logo */}
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
@@ -247,20 +283,25 @@ export default function LabSettingsPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Upload Lab Logo
+                  Lab Logo
                 </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void handleAssetUpload(file, 'logoUrl');
-                  }}
-                  className="w-full text-xs text-slate-600"
-                />
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-teal-600 hover:bg-teal-50/50 hover:text-teal-800">
+                  <Upload className="h-3.5 w-3.5 text-teal-700" />
+                  <span>{form.logoUrl ? 'Change Lab Logo' : 'Upload Lab Logo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleAssetUpload(file, 'logoUrl');
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
               </div>
             </div>
-            {form.logoUrl && (
+            {form.logoUrl ? (
               <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -277,6 +318,14 @@ export default function LabSettingsPage() {
                 >
                   Remove logo
                 </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                <SampleLabLogo className="h-12 w-12 shrink-0" />
+                <p className="text-xs text-slate-600">
+                  Using default Pathora logo on reports. Upload an image above to
+                  replace it with your lab&apos;s logo.
+                </p>
               </div>
             )}
           </div>
@@ -352,15 +401,62 @@ export default function LabSettingsPage() {
                   className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
                 />
               </div>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleAssetUpload(f, 'technicianSignatureUrl');
-                }}
-                className="text-xs text-slate-600"
-              />
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-teal-600 hover:bg-teal-50/50 hover:text-teal-800">
+                  <Upload className="h-3.5 w-3.5 text-teal-700" />
+                  <span>
+                    {settings.technicianSignatureUrl
+                      ? 'Replace Signature Image'
+                      : 'Upload Signature Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleAssetUpload(f, 'technicianSignatureUrl');
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+                {settings.technicianSignatureUrl ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={settings.technicianSignatureUrl}
+                      alt="Technician Signature Preview"
+                      className="h-8 object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) =>
+                          p
+                            ? {
+                                ...p,
+                                settings: {
+                                  ...p.settings,
+                                  technicianSignatureUrl: '',
+                                },
+                              }
+                            : p
+                        )
+                      }
+                      className="text-xs font-medium text-rose-600 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-500">
+                    Default italic signature:{' '}
+                    <span className="font-serif italic text-slate-800">
+                      {settings.technicianName?.trim() || 'Lab Technician'}
+                    </span>
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
@@ -425,15 +521,62 @@ export default function LabSettingsPage() {
                   className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
                 />
               </div>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleAssetUpload(f, 'pathologistSignatureUrl');
-                }}
-                className="text-xs text-slate-600"
-              />
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-teal-600 hover:bg-teal-50/50 hover:text-teal-800">
+                  <Upload className="h-3.5 w-3.5 text-teal-700" />
+                  <span>
+                    {settings.pathologistSignatureUrl
+                      ? 'Replace Signature Image'
+                      : 'Upload Signature Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleAssetUpload(f, 'pathologistSignatureUrl');
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+                {settings.pathologistSignatureUrl ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={settings.pathologistSignatureUrl}
+                      alt="Pathologist Signature Preview"
+                      className="h-8 object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) =>
+                          p
+                            ? {
+                                ...p,
+                                settings: {
+                                  ...p.settings,
+                                  pathologistSignatureUrl: '',
+                                },
+                              }
+                            : p
+                        )
+                      }
+                      className="text-xs font-medium text-rose-600 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-500">
+                    Default italic signature:{' '}
+                    <span className="font-serif italic text-slate-800">
+                      {settings.pathologistName?.trim() || 'Pathologist'}
+                    </span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -718,7 +861,7 @@ export default function LabSettingsPage() {
               />
             </div>
           </div>
-        </div>
+        </fieldset>
       </form>
     </AppShell>
   );

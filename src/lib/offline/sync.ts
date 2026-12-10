@@ -255,6 +255,13 @@ export async function saveReportOfflineFirst(
   report: LabReport
 ): Promise<LabReport> {
   const db = getOfflineDB();
+  const existing = await db.reports.get(report.id);
+  if (existing?.status === 'verified') {
+    throw new Error(
+      'Verified reports are locked and cannot be modified. Save changes as a new report.'
+    );
+  }
+
   const nextReport: LabReport = {
     ...report,
     updatedAt: new Date().toISOString(),
@@ -359,8 +366,11 @@ export async function trySyncOutbox(): Promise<{
           patient_age: r.patientAge,
           age_unit: r.ageUnit,
           patient_sex: r.patientSex,
+          patient_height: r.patientHeight ?? '',
+          patient_weight: r.patientWeight ?? '',
           patient_phone: r.patientPhone,
           referred_by: r.referredBy,
+          registered_at: r.registeredAt || r.createdAt,
           sample_collected_at: r.sampleCollectedAt,
           reported_at: r.reportedAt,
           status: r.status,
@@ -461,6 +471,9 @@ export async function refreshLabContextFromSupabase(): Promise<{
       qualification: String(profileRow.qualification ?? ''),
       signatureUrl: String(profileRow.signature_url ?? ''),
       isActive: Boolean(profileRow.is_active ?? true),
+      isRootAdmin: Boolean(profileRow.is_root_admin ?? false),
+      canManageSettings: Boolean(profileRow.can_manage_settings ?? false),
+      canEditCatalog: Boolean(profileRow.can_edit_catalog ?? false),
     };
 
     let lab: LabRecord | null = null;

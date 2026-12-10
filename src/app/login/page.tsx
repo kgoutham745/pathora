@@ -72,12 +72,6 @@ function LoginFormContent() {
         .eq('id', data.user.id)
         .maybeSingle();
 
-      if (profile && !profile.is_active) {
-        await supabase.auth.signOut();
-        setError('Your account has been deactivated by your lab administrator.');
-        return;
-      }
-
       await refreshContext();
       router.push(getSafeNext(profile?.role));
     } catch (err) {

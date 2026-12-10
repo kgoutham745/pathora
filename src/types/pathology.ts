@@ -42,6 +42,7 @@ export interface TestParameter {
   name: string;
   inputType: ParameterInputType;
   unit?: string;
+  method?: string;
   formula?: string;
   decimals?: number;
   options?: string[];
@@ -127,6 +128,9 @@ export interface UserProfile {
   qualification: string;
   signatureUrl: string;
   isActive: boolean;
+  isRootAdmin?: boolean;
+  canManageSettings?: boolean;
+  canEditCatalog?: boolean;
 }
 
 export interface ReportParameterResult {
@@ -163,8 +167,11 @@ export interface LabReport {
   patientAge: number;
   ageUnit: AgeUnit;
   patientSex: PatientSex;
+  patientHeight?: string;
+  patientWeight?: string;
   patientPhone: string;
   referredBy: string;
+  registeredAt?: string;
   sampleCollectedAt: string;
   reportedAt: string;
   status: ReportStatus;

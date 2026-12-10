@@ -46,6 +46,9 @@ export function mapProfileRow(row: Record<string, unknown>): UserProfile {
     qualification: String(row.qualification ?? ''),
     signatureUrl: String(row.signature_url ?? ''),
     isActive: Boolean(row.is_active ?? true),
+    isRootAdmin: Boolean(row.is_root_admin ?? false),
+    canManageSettings: Boolean(row.can_manage_settings ?? false),
+    canEditCatalog: Boolean(row.can_edit_catalog ?? false),
   };
 }
 
@@ -77,8 +80,11 @@ export function mapReportRow(row: Record<string, unknown>): LabReport {
     patientAge: Number(row.patient_age),
     ageUnit: (row.age_unit as LabReport['ageUnit']) ?? 'years',
     patientSex: (row.patient_sex as LabReport['patientSex']) ?? 'male',
+    patientHeight: String(row.patient_height ?? ''),
+    patientWeight: String(row.patient_weight ?? ''),
     patientPhone: String(row.patient_phone ?? ''),
     referredBy: String(row.referred_by ?? 'Self'),
+    registeredAt: (row.registered_at as string | null) ?? String(row.created_at),
     sampleCollectedAt: String(row.sample_collected_at),
     reportedAt: String(row.reported_at),
     status: (row.status as LabReport['status']) ?? 'draft',

@@ -12,9 +12,11 @@ import {
   Eye,
   FileCheck2,
   FlaskConical,
+  Lock,
   PenLine,
   Plus,
   Printer,
+  RotateCcw,
   Save,
   Search,
   Share2,
@@ -22,7 +24,6 @@ import {
 } from 'lucide-react';
 import { useAppContext } from '@/components/providers/AppProvider';
 import {
-  AgeUnit,
   LabReport,
   PatientSex,
   ReportTestItem,
@@ -30,14 +31,34 @@ import {
 } from '@/types/pathology';
 import { recomputeCalculatedValues } from '@/lib/pathology/evaluator';
 import {
+  buildReportSavePayload,
+  canPrintOrDownloadReport,
+  hasReportContentChanges,
+} from '@/lib/pathology/report-lifecycle';
+import {
+  canUserCreatePdf,
+  canUserEditLabCatalog,
+  canUserVerifyReports,
+} from '@/lib/pathology/permissions';
+import { summarizeMonthlyReportCounts } from '@/lib/pathology/plans';
+import {
   loadLabReports,
   loadTestTemplates,
   saveReportOfflineFirst,
   saveTemplateOfflineFirst,
 } from '@/lib/offline/sync';
-import { cn, generateReportNumber, isSubscriptionActive } from '@/lib/utils';
+import { cn, generateReportNumber } from '@/lib/utils';
 import { ReportPrintTemplate } from './ReportPrintTemplate';
 import { TestItemCard } from './TestItemCard';
+
+function toDateTimeLocalValue(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
 
 interface ReportEditorProps {
   initialReport?: LabReport | null;
@@ -50,6 +71,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [thisMonthReportCount, setThisMonthReportCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
   const [mobileTab, setMobileTab] = useState<'entry' | 'preview'>('entry');
@@ -57,6 +79,10 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
+  );
+
+  const [persistedReport, setPersistedReport] = useState<LabReport | null>(
+    () => initialReport ?? null
   );
 
   const [report, setReport] = useState<LabReport>(() => {
@@ -71,12 +97,15 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       patientAge: 30,
       ageUnit: 'years',
       patientSex: 'male',
+      patientHeight: '',
+      patientWeight: '',
       patientPhone: '',
       referredBy: 'Self',
+      registeredAt: nowIso,
       sampleCollectedAt: nowIso,
       reportedAt: nowIso,
       status: 'draft',
-      useLetterhead: lab?.settings.defaultUseLetterhead ?? true,
+      useLetterhead: true,
       items: [],
       createdBy: profile?.id ?? null,
       createdAt: nowIso,
@@ -110,6 +139,11 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     })();
 
     void loadLabReports(lab.id).then((past) => {
+      const monthly = summarizeMonthlyReportCounts(
+        past.map((r) => r.registeredAt || r.createdAt)
+      );
+      setThisMonthReportCount(monthly.thisMonthCount);
+
       const merged = [...fromStorage];
       for (const rep of past.slice(0, 15)) {
         for (const item of rep.items) {
@@ -138,8 +172,25 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     });
   };
 
-  const subscriptionOk =
-    !lab || isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
+  const isAccountActive = profile?.isActive ?? true;
+  const pdfAllowed = canUserCreatePdf(profile, lab);
+  const canEditCatalog = canUserEditLabCatalog(profile);
+  const monthlyLimit = lab?.monthlyReportLimit || 500;
+  const isCreatingNewDocument =
+    !persistedReport || persistedReport.status === 'verified';
+  const monthlyQuotaExceeded = Boolean(
+    lab && isCreatingNewDocument && thisMonthReportCount >= monthlyLimit
+  );
+
+  const isDirty = useMemo(
+    () => hasReportContentChanges(report, persistedReport),
+    [report, persistedReport]
+  );
+  const isVerifiedLocked = persistedReport?.status === 'verified';
+  const canExport = useMemo(
+    () => pdfAllowed && canPrintOrDownloadReport(report, persistedReport),
+    [pdfAllowed, persistedReport, report]
+  );
 
   const departments = useMemo(() => {
     const set = new Set(templates.map((t) => t.department));
@@ -316,10 +367,24 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
   const handleSave = async (verify = false) => {
     setToast(null);
-    if (!subscriptionOk) {
+    if (!isAccountActive) {
       setToast({
         type: 'err',
-        text: 'Subscription is inactive. Cannot save or modify reports.',
+        text: 'Your account is disabled. Contact your administrator or support team.',
+      });
+      return;
+    }
+    if (monthlyQuotaExceeded && lab) {
+      setToast({
+        type: 'err',
+        text: `Monthly report quota reached (${thisMonthReportCount}/${monthlyLimit}) for your ${lab.subscriptionPlan} plan. Contact your admin to upgrade.`,
+      });
+      return;
+    }
+    if (isVerifiedLocked && !isDirty) {
+      setToast({
+        type: 'err',
+        text: 'This verified report is locked. Edit any field first to save a new separate report document.',
       });
       return;
     }
@@ -334,39 +399,37 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
     setSaving(true);
     try {
-      const nextStatus = verify
-        ? 'verified'
-        : report.status === 'draft'
-        ? 'entered'
-        : report.status;
-
-      const payload: LabReport = {
-        ...report,
+      const { payload, forkedFromVerified } = buildReportSavePayload({
+        current: report,
+        persisted: persistedReport,
+        verify,
         labId: lab?.id ?? report.labId,
-        reportedAt: new Date().toISOString(),
-        status: nextStatus,
-        verifiedBy: verify ? profile?.id ?? null : report.verifiedBy,
-        verifiedByName: verify
-          ? profile?.fullName || lab?.settings.pathologistName || 'Pathologist'
-          : report.verifiedByName,
-        verifiedAt: verify ? new Date().toISOString() : report.verifiedAt,
-      };
+        reportPrefix: lab?.settings.reportPrefix || 'PATH',
+        actorId: profile?.id ?? null,
+        actorName: profile?.fullName || lab?.settings.pathologistName || 'Pathologist',
+      });
 
       const saved = await saveReportOfflineFirst(payload);
       recordRecentTemplateIds(saved.items.map((i) => i.templateId));
       setReport(saved);
+      setPersistedReport(saved);
       setToast({
         type: 'ok',
-        text:
-          saved.syncState === 'pending'
-            ? 'Saved offline! Will sync automatically when online.'
-            : verify
-            ? 'Report verified & saved.'
-            : 'Report saved successfully.',
+        text: forkedFromVerified
+          ? verify
+            ? `Created & verified new report ${saved.reportNumber}. Original ${persistedReport?.reportNumber} remains unchanged.`
+            : `Saved changes as new report ${saved.reportNumber}. Original ${persistedReport?.reportNumber} remains unchanged.`
+          : saved.syncState === 'pending'
+          ? 'Saved offline! Will sync automatically when online.'
+          : verify
+          ? 'Report verified & saved.'
+          : 'Report saved successfully.',
       });
 
       if (!initialReport) {
         router.replace(`/reports/${saved.id}`);
+      } else if (forkedFromVerified) {
+        router.push(`/reports/${saved.id}`);
       }
     } catch (err) {
       setToast({
@@ -378,7 +441,53 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     }
   };
 
+  const handleRequestPrint = () => {
+    if (!isAccountActive) {
+      setToast({
+        type: 'err',
+        text: 'Your account is disabled and cannot print reports.',
+      });
+      return;
+    }
+    if (!pdfAllowed) {
+      setToast({
+        type: 'err',
+        text: 'Lab subscription has expired. Contact your admin or support team to renew before printing or generating PDFs.',
+      });
+      return;
+    }
+    if (!canExport) {
+      setToast({
+        type: 'err',
+        text: 'Report must be saved and verified with no unsaved edits before printing.',
+      });
+      return;
+    }
+    handlePrint();
+  };
+
   const handleDownloadPdf = async (share = false) => {
+    if (!isAccountActive) {
+      setToast({
+        type: 'err',
+        text: 'Your account is disabled and cannot download PDFs.',
+      });
+      return;
+    }
+    if (!pdfAllowed) {
+      setToast({
+        type: 'err',
+        text: 'Lab subscription has expired. Contact your admin or support team to renew before generating PDFs.',
+      });
+      return;
+    }
+    if (!canExport) {
+      setToast({
+        type: 'err',
+        text: 'Report must be saved and verified with no unsaved edits before downloading PDF.',
+      });
+      return;
+    }
     setDownloadingPdf(true);
     setToast(null);
     try {
@@ -422,79 +531,132 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     }
   };
 
-  const canVerify =
-    profile?.role === 'pathologist' || profile?.role === 'lab_admin';
+  const canVerify = canUserVerifyReports(profile);
+
+  if (!isAccountActive) {
+    return (
+      <div className="rounded-2xl border border-rose-300 bg-rose-50 p-6 text-rose-900 shadow-sm">
+        <div className="flex items-start gap-3">
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+          <div>
+            <h1 className="text-base font-bold">Account is Disabled</h1>
+            <p className="mt-1 text-sm text-rose-800">
+              Your account is currently disabled, so report editing, saving,
+              printing, and PDF generation are blocked. Please contact your lab
+              administrator or support team.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
+      {monthlyQuotaExceeded && lab && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 print:hidden">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>
+            Monthly report limit reached ({thisMonthReportCount}/{monthlyLimit})
+            for your {lab.subscriptionPlan} plan. Contact your administrator or
+            support team to upgrade before creating new reports.
+          </span>
+        </div>
+      )}
+
       {/* Top Action Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg font-bold text-slate-900">
-              {initialReport ? `Report ${report.reportNumber}` : 'New Lab Report'}
+              {persistedReport ? `Report ${persistedReport.reportNumber}` : 'New Lab Report'}
             </h1>
             <span
               className={cn(
-                'rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase',
-                report.status === 'verified'
+                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase',
+                isVerifiedLocked && isDirty
+                  ? 'bg-amber-100 text-amber-800'
+                  : report.status === 'verified'
                   ? 'bg-emerald-100 text-emerald-800'
                   : report.status === 'entered'
                   ? 'bg-sky-100 text-sky-800'
                   : 'bg-slate-100 text-slate-700'
               )}
             >
-              {report.status}
+              {isVerifiedLocked && !isDirty && <Lock className="h-3 w-3" />}
+              {isVerifiedLocked && isDirty
+                ? 'Modified Copy (Unsaved)'
+                : report.status}
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            Tab through parameters; derived formulas &amp; High/Low flags update live.
+            {!pdfAllowed
+              ? 'Lab subscription expired — you can view and edit records, but PDF & printing require renewal.'
+              : isVerifiedLocked && isDirty
+              ? `Original ${persistedReport.reportNumber} is verified & locked. Saving will create a new separate report.`
+              : isVerifiedLocked
+              ? 'Verified report is locked. Editing any field and saving will create a new separate report.'
+              : 'Save & verify this report to enable Print A4 and PDF download.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Letterhead vs Pre-Printed Toggle */}
-          <button
-            type="button"
-            onClick={() =>
-              setReport((p) => ({ ...p, useLetterhead: !p.useLetterhead }))
-            }
-            className={cn(
-              'rounded-xl border px-3 py-2 text-xs font-semibold transition-colors',
-              report.useLetterhead
-                ? 'border-teal-300 bg-teal-50 text-teal-800'
-                : 'border-amber-300 bg-amber-50 text-amber-800'
-            )}
-          >
-            {report.useLetterhead ? 'Digital Letterhead' : 'Pre-Printed Paper'}
-          </button>
-
-          <button
-            type="button"
-            disabled={saving || !subscriptionOk}
-            onClick={() => void handleSave(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? 'Saving...' : 'Save'}
-          </button>
-
-          {canVerify && (
+          {isVerifiedLocked && isDirty && persistedReport && (
             <button
               type="button"
-              disabled={saving || !subscriptionOk}
-              onClick={() => void handleSave(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              onClick={() => {
+                setReport(persistedReport);
+                setToast(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <FileCheck2 className="h-3.5 w-3.5" />
-              Verify &amp; Sign
+              <RotateCcw className="h-3.5 w-3.5" />
+              Discard Edits
             </button>
           )}
 
           <button
             type="button"
-            onClick={() => handlePrint()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            disabled={saving || (isVerifiedLocked && !isDirty)}
+            onClick={() => void handleSave(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving
+              ? 'Saving...'
+              : isVerifiedLocked
+              ? 'Save as New'
+              : 'Save'}
+          </button>
+
+          {canVerify && (
+            <button
+              type="button"
+              disabled={saving || (isVerifiedLocked && !isDirty)}
+              onClick={() => void handleSave(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <FileCheck2 className="h-3.5 w-3.5" />
+              {isVerifiedLocked
+                ? isDirty
+                  ? 'Verify & Save New'
+                  : 'Verified'
+                : 'Verify & Sign'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={!canExport}
+            title={
+              !pdfAllowed
+                ? 'Subscription expired — renew to print reports'
+                : canExport
+                ? 'Print A4 Report'
+                : 'Save and verify report first to print'
+            }
+            onClick={() => handleRequestPrint()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Printer className="h-3.5 w-3.5" />
             Print A4
@@ -502,9 +664,16 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           <button
             type="button"
-            disabled={downloadingPdf}
+            disabled={downloadingPdf || !canExport}
+            title={
+              !pdfAllowed
+                ? 'Subscription expired — renew to download PDF'
+                : canExport
+                ? 'Download PDF Report'
+                : 'Save and verify report first to download PDF'
+            }
             onClick={() => void handleDownloadPdf(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Download className="h-3.5 w-3.5" />
             {downloadingPdf ? 'Building PDF...' : 'PDF'}
@@ -512,10 +681,10 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           <button
             type="button"
-            disabled={downloadingPdf}
+            disabled={downloadingPdf || !canExport}
             onClick={() => void handleDownloadPdf(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:hidden"
-            title="Share PDF"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 sm:hidden"
+            title={canExport ? 'Share PDF' : 'Save and verify report first'}
           >
             <Share2 className="h-3.5 w-3.5" />
           </button>
@@ -599,44 +768,23 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Age
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    value={report.patientAge}
-                    onChange={(e) =>
-                      setReport((p) => ({
-                        ...p,
-                        patientAge: Number(e.target.value) || 0,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Unit
-                  </label>
-                  <select
-                    value={report.ageUnit}
-                    onChange={(e) =>
-                      setReport((p) => ({
-                        ...p,
-                        ageUnit: e.target.value as AgeUnit,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-2 py-2 text-sm"
-                  >
-                    <option value="years">Years</option>
-                    <option value="months">Months</option>
-                    <option value="days">Days</option>
-                  </select>
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Age (Years)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.1"
+                  value={report.patientAge}
+                  onChange={(e) =>
+                    setReport((p) => ({
+                      ...p,
+                      patientAge: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
               </div>
 
               <div>
@@ -657,6 +805,36 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                   <option value="female">Female</option>
                   <option value="other">Other</option>
                 </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Height (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={report.patientHeight ?? ''}
+                  onChange={(e) =>
+                    setReport((p) => ({ ...p, patientHeight: e.target.value }))
+                  }
+                  placeholder="e.g. 170 cm"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Weight (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={report.patientWeight ?? ''}
+                  onChange={(e) =>
+                    setReport((p) => ({ ...p, patientWeight: e.target.value }))
+                  }
+                  placeholder="e.g. 68 kg"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
               </div>
 
               <div>
@@ -688,6 +866,52 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Registration Date
+                </label>
+                <input
+                  type="datetime-local"
+                  value={toDateTimeLocalValue(
+                    report.registeredAt || report.createdAt
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    const parsed = new Date(val);
+                    if (!Number.isNaN(parsed.getTime())) {
+                      setReport((p) => ({
+                        ...p,
+                        registeredAt: parsed.toISOString(),
+                      }));
+                    }
+                  }}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Sample Collection Date
+                </label>
+                <input
+                  type="datetime-local"
+                  value={toDateTimeLocalValue(report.sampleCollectedAt)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    const parsed = new Date(val);
+                    if (!Number.isNaN(parsed.getTime())) {
+                      setReport((p) => ({
+                        ...p,
+                        sampleCollectedAt: parsed.toISOString(),
+                      }));
+                    }
+                  }}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
             </div>
           </div>
 
@@ -710,13 +934,97 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
               </button>
             </div>
 
+            {/* Search Bar & Department Filter */}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search CBC, LFT, Thyroid, Urine, Dengue, Iron..."
+                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-8 text-sm"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <select
+                value={selectedDept}
+                onChange={(e) => setSelectedDept(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              >
+                {departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Filtered Results (shown only while searching or filtering by department) */}
+            {(searchQuery.trim() || selectedDept !== 'All') && (
+              <div className="mt-3 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                {filteredTemplates.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-slate-500">
+                    No matching lab tests found.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {filteredTemplates.map((tpl) => {
+                      const added = report.items.some(
+                        (i) => i.templateId === tpl.id
+                      );
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => handleToggleTest(tpl)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors',
+                            added
+                              ? 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
+                          )}
+                        >
+                          {added ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Plus className="h-3.5 w-3.5" />
+                          )}
+                          <span>{tpl.code}</span>
+                          <span
+                            className={added ? 'text-teal-50' : 'text-slate-500'}
+                          >
+                            • {tpl.name}
+                          </span>
+                          {added && <X className="ml-0.5 h-3 w-3 opacity-80" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Recent Report Types Quick Picker */}
-            {recentTemplates.length > 0 && (
-              <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5">
-                <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <Clock className="h-3 w-3 text-teal-700" />
-                  Recent Report Types
-                </div>
+            <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5">
+              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <Clock className="h-3 w-3 text-teal-700" />
+                Recent Report Types
+              </div>
+              {recentTemplates.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Search above to add tests; recently used panels will appear here.
+                </p>
+              ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {recentTemplates.map((tpl) => {
                     const added = report.items.some(
@@ -753,61 +1061,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                     );
                   })}
                 </div>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search CBC, LFT, Thyroid, Urine, Dengue, Iron..."
-                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
-                />
-              </div>
-              <select
-                value={selectedDept}
-                onChange={(e) => setSelectedDept(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              >
-                {departments.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mt-3 flex max-h-56 flex-wrap gap-2 overflow-y-auto">
-              {filteredTemplates.map((tpl) => {
-                const added = report.items.some((i) => i.templateId === tpl.id);
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => handleToggleTest(tpl)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors',
-                      added
-                        ? 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-500 hover:bg-white'
-                    )}
-                  >
-                    {added ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      <Plus className="h-3.5 w-3.5" />
-                    )}
-                    <span>{tpl.code}</span>
-                    <span className={added ? 'text-teal-50' : 'text-slate-500'}>
-                      • {tpl.name}
-                    </span>
-                    {added && <X className="ml-0.5 h-3 w-3 opacity-80" />}
-                  </button>
-                );
-              })}
+              )}
             </div>
           </div>
 
@@ -831,7 +1085,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                   onNotesChange={handleNotesChange}
                   onUpdateItem={handleUpdateItem}
                   onSaveAsLabTemplate={
-                    lab?.id ? handleSaveItemAsLabTemplate : undefined
+                    canEditCatalog && lab?.id ? handleSaveItemAsLabTemplate : undefined
                   }
                 />
               ))
