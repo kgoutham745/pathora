@@ -6,6 +6,7 @@ import {
   Circle,
   Document,
   Image,
+  Link,
   Page,
   Path,
   Rect,
@@ -28,7 +29,7 @@ import {
   resolveReferenceRange,
 } from '@/lib/pathology/evaluator';
 import { cacheImageAssetAsDataUrl } from '@/lib/offline/sync';
-import { formatReportDateTime } from '@/lib/utils';
+import { buildReportVerifyUrl, formatReportDateTime } from '@/lib/utils';
 
 const styles = StyleSheet.create({
   page: {
@@ -114,13 +115,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flex: 1,
     gap: 8,
+    marginRight: 6,
   },
   patientColLeft: {
-    width: '48%',
+    width: '47%',
     gap: 2.5,
   },
   patientColMid: {
-    width: '50%',
+    width: '51%',
     gap: 2.5,
   },
   metaRow: {
@@ -150,10 +152,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Times-Roman',
     color: '#000000',
   },
+  qrBox: {
+    width: 54,
+    height: 54,
+    flexShrink: 0,
+  },
   qrImg: {
-    width: 52,
-    height: 52,
-    marginLeft: 4,
+    width: 54,
+    height: 54,
   },
   testTitleWrap: {
     alignItems: 'center',
@@ -295,6 +301,7 @@ const styles = StyleSheet.create({
 const mmToPt = (mm: number) => mm * 2.83465;
 
 interface PdfBundleAssets {
+  verifyUrl: string;
   qrDataUrl: string;
   logoDataUrl: string;
   techSigDataUrl: string;
@@ -530,7 +537,7 @@ function PathoraPdfDocument({
                   <Text style={styles.metaLabelLeft}>Regn Date</Text>
                   <Text style={styles.metaColon}>:</Text>
                   <Text style={styles.metaVal}>
-                    {formatReportDateTime(report.createdAt)}
+                    {formatReportDateTime(report.registeredAt || report.createdAt)}
                   </Text>
                 </View>
                 <View style={styles.metaRow}>
@@ -597,11 +604,26 @@ function PathoraPdfDocument({
                   <Text style={styles.metaColon}>:</Text>
                   <Text style={styles.metaVal}>{report.patientPhone || ''}</Text>
                 </View>
+                {report.patientHeight?.trim() || report.patientWeight?.trim() ? (
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaLabelMid}>Height / Weight</Text>
+                    <Text style={styles.metaColon}>:</Text>
+                    <Text style={styles.metaVal}>
+                      {[report.patientHeight?.trim(), report.patientWeight?.trim()]
+                        .filter(Boolean)
+                        .join(' / ')}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </View>
 
             {settings.showQrCode && assets.qrDataUrl ? (
-              <Image src={assets.qrDataUrl} style={styles.qrImg} />
+              <View style={styles.qrBox}>
+                <Link src={assets.verifyUrl}>
+                  <Image src={assets.qrDataUrl} style={styles.qrImg} />
+                </Link>
+              </View>
             ) : null}
           </View>
         </View>
@@ -881,17 +903,15 @@ export async function generateReportPdfBlob(
   lab: LabRecord | null
 ): Promise<Blob> {
   const settings = lab?.settings ?? DEFAULT_LAB_SETTINGS;
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (typeof window !== 'undefined' ? window.location.origin : '');
-  const verifyUrl = `${baseUrl}/verify/${report.verificationToken}`;
+  const verifyUrl = buildReportVerifyUrl(report.verificationToken);
 
   const [qrDataUrl, logoDataUrl, techSigDataUrl, pathSigDataUrl] =
     await Promise.all([
       settings.showQrCode
         ? QRCode.toDataURL(verifyUrl, {
-            width: 160,
-            margin: 1,
+            width: 240,
+            margin: 2,
+            errorCorrectionLevel: 'M',
             color: { dark: '#000000', light: '#ffffff' },
           }).catch(() => '')
         : Promise.resolve(''),
@@ -908,7 +928,7 @@ export async function generateReportPdfBlob(
     <PathoraPdfDocument
       report={report}
       lab={lab}
-      assets={{ qrDataUrl, logoDataUrl, techSigDataUrl, pathSigDataUrl }}
+      assets={{ verifyUrl, qrDataUrl, logoDataUrl, techSigDataUrl, pathSigDataUrl }}
     />
   ).toBlob();
 }

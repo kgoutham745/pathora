@@ -130,4 +130,39 @@ describe('report lifecycle: verified immutability and export rules', () => {
     expect(payload.verifiedByName).toBe('Dr. Ravi');
     expect(payload.verifiedAt).toBe('2026-12-10T07:30:00.000Z');
   });
+
+  it('tracks edits to height, weight, registration date, and collection date', () => {
+    const persisted = makeReport({
+      status: 'verified',
+      patientHeight: '170 cm',
+      patientWeight: '68 kg',
+      registeredAt: '2026-12-10T06:00:00.000Z',
+    });
+
+    expect(hasReportContentChanges({ ...persisted }, persisted)).toBe(false);
+    expect(
+      hasReportContentChanges(
+        { ...persisted, patientHeight: '172 cm' },
+        persisted
+      )
+    ).toBe(true);
+    expect(
+      hasReportContentChanges(
+        { ...persisted, patientWeight: '70 kg' },
+        persisted
+      )
+    ).toBe(true);
+    expect(
+      hasReportContentChanges(
+        { ...persisted, registeredAt: '2026-12-09T10:00:00.000Z' },
+        persisted
+      )
+    ).toBe(true);
+    expect(
+      hasReportContentChanges(
+        { ...persisted, sampleCollectedAt: '2026-12-09T09:30:00.000Z' },
+        persisted
+      )
+    ).toBe(true);
+  });
 });

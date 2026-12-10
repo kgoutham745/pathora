@@ -14,7 +14,7 @@ import {
   resolveReferenceRange,
 } from '@/lib/pathology/evaluator';
 import { cacheImageAssetAsDataUrl } from '@/lib/offline/sync';
-import { cn, formatReportDateTime } from '@/lib/utils';
+import { buildReportVerifyUrl, cn, formatReportDateTime } from '@/lib/utils';
 import { SampleAccreditationSeal, SampleLabLogo } from './SampleLabLogo';
 
 interface ReportPrintTemplateProps {
@@ -41,21 +41,20 @@ export const ReportPrintTemplate = React.forwardRef<
     settings.pathologistSignatureUrl ?? ''
   );
 
+  const verifyUrl = buildReportVerifyUrl(report.verificationToken);
+
   useEffect(() => {
-    const baseUrl =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      (typeof window !== 'undefined' ? window.location.origin : '');
-    const verifyUrl = `${baseUrl}/verify/${report.verificationToken}`;
     if (settings.showQrCode) {
       QRCode.toDataURL(verifyUrl, {
-        width: 160,
-        margin: 1,
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
         color: { dark: '#000000', light: '#ffffff' },
       })
         .then(setQrDataUrl)
         .catch(() => setQrDataUrl(''));
     }
-  }, [report.verificationToken, settings.showQrCode]);
+  }, [settings.showQrCode, verifyUrl]);
 
   useEffect(() => {
     let active = true;
@@ -237,7 +236,9 @@ export const ReportPrintTemplate = React.forwardRef<
               <div className="flex">
                 <span className="w-[74px] shrink-0">Regn Date</span>
                 <span className="mr-1.5">:</span>
-                <span>{formatReportDateTime(report.createdAt)}</span>
+                <span>
+                  {formatReportDateTime(report.registeredAt || report.createdAt)}
+                </span>
               </div>
               <div className="flex">
                 <span className="w-[74px] shrink-0">Name</span>
@@ -294,17 +295,35 @@ export const ReportPrintTemplate = React.forwardRef<
                 <span className="mr-1.5">:</span>
                 <span>{report.patientPhone || ''}</span>
               </div>
+              {(report.patientHeight?.trim() || report.patientWeight?.trim()) && (
+                <div className="flex">
+                  <span className="w-[92px] shrink-0">Height / Weight</span>
+                  <span className="mr-1.5">:</span>
+                  <span>
+                    {[report.patientHeight?.trim(), report.patientWeight?.trim()]
+                      .filter(Boolean)
+                      .join(' / ')}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           {settings.showQrCode && qrDataUrl && (
             <div className="shrink-0 pl-1">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={qrDataUrl}
-                alt="Report Verification QR"
-                className="h-[64px] w-[64px]"
-              />
+              <a
+                href={verifyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open Report Verification"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={qrDataUrl}
+                  alt="Report Verification QR"
+                  className="h-[64px] w-[64px]"
+                />
+              </a>
             </div>
           )}
         </section>

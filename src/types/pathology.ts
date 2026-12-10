@@ -164,8 +164,11 @@ export interface LabReport {
   patientAge: number;
   ageUnit: AgeUnit;
   patientSex: PatientSex;
+  patientHeight?: string;
+  patientWeight?: string;
   patientPhone: string;
   referredBy: string;
+  registeredAt?: string;
   sampleCollectedAt: string;
   reportedAt: string;
   status: ReportStatus;

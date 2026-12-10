@@ -53,6 +53,15 @@ export function formatReportDateTime(iso: string | null | undefined): string {
   return `${dd}/${mm}/${yyyy}   ${hh}:${min}`;
 }
 
+export function buildReportVerifyUrl(verificationToken: string): string {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : process.env.NEXT_PUBLIC_APP_URL || '';
+  const cleanBase = origin.replace(/\/+$/, '');
+  return `${cleanBase}/verify/${verificationToken}`;
+}
+
 export function isSubscriptionActive(
   status: string,
   expiresAt: string | null | undefined

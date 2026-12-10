@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import { useAppContext } from '@/components/providers/AppProvider';
 import {
-  AgeUnit,
   LabReport,
   PatientSex,
   ReportTestItem,
@@ -45,6 +44,15 @@ import {
 import { cn, generateReportNumber, isSubscriptionActive } from '@/lib/utils';
 import { ReportPrintTemplate } from './ReportPrintTemplate';
 import { TestItemCard } from './TestItemCard';
+
+function toDateTimeLocalValue(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
 
 interface ReportEditorProps {
   initialReport?: LabReport | null;
@@ -82,8 +90,11 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       patientAge: 30,
       ageUnit: 'years',
       patientSex: 'male',
+      patientHeight: '',
+      patientWeight: '',
       patientPhone: '',
       referredBy: 'Self',
+      registeredAt: nowIso,
       sampleCollectedAt: nowIso,
       reportedAt: nowIso,
       status: 'draft',
@@ -669,44 +680,23 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Age
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    value={report.patientAge}
-                    onChange={(e) =>
-                      setReport((p) => ({
-                        ...p,
-                        patientAge: Number(e.target.value) || 0,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Unit
-                  </label>
-                  <select
-                    value={report.ageUnit}
-                    onChange={(e) =>
-                      setReport((p) => ({
-                        ...p,
-                        ageUnit: e.target.value as AgeUnit,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-2 py-2 text-sm"
-                  >
-                    <option value="years">Years</option>
-                    <option value="months">Months</option>
-                    <option value="days">Days</option>
-                  </select>
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Age (Years)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.1"
+                  value={report.patientAge}
+                  onChange={(e) =>
+                    setReport((p) => ({
+                      ...p,
+                      patientAge: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
               </div>
 
               <div>
@@ -727,6 +717,36 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                   <option value="female">Female</option>
                   <option value="other">Other</option>
                 </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Height (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={report.patientHeight ?? ''}
+                  onChange={(e) =>
+                    setReport((p) => ({ ...p, patientHeight: e.target.value }))
+                  }
+                  placeholder="e.g. 170 cm"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Weight (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={report.patientWeight ?? ''}
+                  onChange={(e) =>
+                    setReport((p) => ({ ...p, patientWeight: e.target.value }))
+                  }
+                  placeholder="e.g. 68 kg"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
               </div>
 
               <div>
@@ -755,6 +775,52 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                     setReport((p) => ({ ...p, referredBy: e.target.value }))
                   }
                   placeholder="Self / Dr. Name"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Registration Date
+                </label>
+                <input
+                  type="datetime-local"
+                  value={toDateTimeLocalValue(
+                    report.registeredAt || report.createdAt
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    const parsed = new Date(val);
+                    if (!Number.isNaN(parsed.getTime())) {
+                      setReport((p) => ({
+                        ...p,
+                        registeredAt: parsed.toISOString(),
+                      }));
+                    }
+                  }}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Sample Collection Date
+                </label>
+                <input
+                  type="datetime-local"
+                  value={toDateTimeLocalValue(report.sampleCollectedAt)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    const parsed = new Date(val);
+                    if (!Number.isNaN(parsed.getTime())) {
+                      setReport((p) => ({
+                        ...p,
+                        sampleCollectedAt: parsed.toISOString(),
+                      }));
+                    }
+                  }}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
