@@ -75,4 +75,34 @@ describe('offline IndexedDB cache & sync queue', () => {
     expect(merged.some((t) => t.id === 'master-cbc')).toBe(false);
     expect(merged.find((t) => t.id === 'lab-cbc-override')?.price).toBe(450);
   });
+
+  it('prevents overwriting an already verified report with the same id', async () => {
+    const verifiedReport: LabReport = {
+      id: 'rep-verified-1',
+      labId: 'lab-1',
+      reportNumber: 'PATH-20261210-1009',
+      verificationToken: 'token-verified-1',
+      patientName: 'Priya Nair',
+      patientAge: 28,
+      ageUnit: 'years',
+      patientSex: 'female',
+      patientPhone: '9876543210',
+      referredBy: 'Self',
+      sampleCollectedAt: new Date().toISOString(),
+      reportedAt: new Date().toISOString(),
+      status: 'verified',
+      useLetterhead: true,
+      items: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await saveReportOfflineFirst(verifiedReport);
+    await expect(
+      saveReportOfflineFirst({
+        ...verifiedReport,
+        patientName: 'Modified Name',
+      })
+    ).rejects.toThrow(/verified reports are locked/i);
+  });
 });

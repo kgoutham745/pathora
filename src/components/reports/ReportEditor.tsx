@@ -12,9 +12,11 @@ import {
   Eye,
   FileCheck2,
   FlaskConical,
+  Lock,
   PenLine,
   Plus,
   Printer,
+  RotateCcw,
   Save,
   Search,
   Share2,
@@ -29,6 +31,11 @@ import {
   TestTemplate,
 } from '@/types/pathology';
 import { recomputeCalculatedValues } from '@/lib/pathology/evaluator';
+import {
+  buildReportSavePayload,
+  canPrintOrDownloadReport,
+  hasReportContentChanges,
+} from '@/lib/pathology/report-lifecycle';
 import {
   loadLabReports,
   loadTestTemplates,
@@ -59,6 +66,10 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     null
   );
 
+  const [persistedReport, setPersistedReport] = useState<LabReport | null>(
+    () => initialReport ?? null
+  );
+
   const [report, setReport] = useState<LabReport>(() => {
     if (initialReport) return initialReport;
     const nowIso = new Date().toISOString();
@@ -76,7 +87,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       sampleCollectedAt: nowIso,
       reportedAt: nowIso,
       status: 'draft',
-      useLetterhead: lab?.settings.defaultUseLetterhead ?? true,
+      useLetterhead: true,
       items: [],
       createdBy: profile?.id ?? null,
       createdAt: nowIso,
@@ -140,6 +151,16 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
   const subscriptionOk =
     !lab || isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
+
+  const isDirty = useMemo(
+    () => hasReportContentChanges(report, persistedReport),
+    [report, persistedReport]
+  );
+  const isVerifiedLocked = persistedReport?.status === 'verified';
+  const canExport = useMemo(
+    () => canPrintOrDownloadReport(report, persistedReport),
+    [report, persistedReport]
+  );
 
   const departments = useMemo(() => {
     const set = new Set(templates.map((t) => t.department));
@@ -323,6 +344,13 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       });
       return;
     }
+    if (isVerifiedLocked && !isDirty) {
+      setToast({
+        type: 'err',
+        text: 'This verified report is locked. Edit any field first to save a new separate report document.',
+      });
+      return;
+    }
     if (!report.patientName.trim()) {
       setToast({ type: 'err', text: 'Please enter the patient name.' });
       return;
@@ -334,39 +362,37 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
     setSaving(true);
     try {
-      const nextStatus = verify
-        ? 'verified'
-        : report.status === 'draft'
-        ? 'entered'
-        : report.status;
-
-      const payload: LabReport = {
-        ...report,
+      const { payload, forkedFromVerified } = buildReportSavePayload({
+        current: report,
+        persisted: persistedReport,
+        verify,
         labId: lab?.id ?? report.labId,
-        reportedAt: new Date().toISOString(),
-        status: nextStatus,
-        verifiedBy: verify ? profile?.id ?? null : report.verifiedBy,
-        verifiedByName: verify
-          ? profile?.fullName || lab?.settings.pathologistName || 'Pathologist'
-          : report.verifiedByName,
-        verifiedAt: verify ? new Date().toISOString() : report.verifiedAt,
-      };
+        reportPrefix: lab?.settings.reportPrefix || 'PATH',
+        actorId: profile?.id ?? null,
+        actorName: profile?.fullName || lab?.settings.pathologistName || 'Pathologist',
+      });
 
       const saved = await saveReportOfflineFirst(payload);
       recordRecentTemplateIds(saved.items.map((i) => i.templateId));
       setReport(saved);
+      setPersistedReport(saved);
       setToast({
         type: 'ok',
-        text:
-          saved.syncState === 'pending'
-            ? 'Saved offline! Will sync automatically when online.'
-            : verify
-            ? 'Report verified & saved.'
-            : 'Report saved successfully.',
+        text: forkedFromVerified
+          ? verify
+            ? `Created & verified new report ${saved.reportNumber}. Original ${persistedReport?.reportNumber} remains unchanged.`
+            : `Saved changes as new report ${saved.reportNumber}. Original ${persistedReport?.reportNumber} remains unchanged.`
+          : saved.syncState === 'pending'
+          ? 'Saved offline! Will sync automatically when online.'
+          : verify
+          ? 'Report verified & saved.'
+          : 'Report saved successfully.',
       });
 
       if (!initialReport) {
         router.replace(`/reports/${saved.id}`);
+      } else if (forkedFromVerified) {
+        router.push(`/reports/${saved.id}`);
       }
     } catch (err) {
       setToast({
@@ -378,7 +404,25 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     }
   };
 
+  const handleRequestPrint = () => {
+    if (!canExport) {
+      setToast({
+        type: 'err',
+        text: 'Report must be saved and verified with no unsaved edits before printing.',
+      });
+      return;
+    }
+    handlePrint();
+  };
+
   const handleDownloadPdf = async (share = false) => {
+    if (!canExport) {
+      setToast({
+        type: 'err',
+        text: 'Report must be saved and verified with no unsaved edits before downloading PDF.',
+      });
+      return;
+    }
     setDownloadingPdf(true);
     setToast(null);
     try {
@@ -430,71 +474,92 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       {/* Top Action Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg font-bold text-slate-900">
-              {initialReport ? `Report ${report.reportNumber}` : 'New Lab Report'}
+              {persistedReport ? `Report ${persistedReport.reportNumber}` : 'New Lab Report'}
             </h1>
             <span
               className={cn(
-                'rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase',
-                report.status === 'verified'
+                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase',
+                isVerifiedLocked && isDirty
+                  ? 'bg-amber-100 text-amber-800'
+                  : report.status === 'verified'
                   ? 'bg-emerald-100 text-emerald-800'
                   : report.status === 'entered'
                   ? 'bg-sky-100 text-sky-800'
                   : 'bg-slate-100 text-slate-700'
               )}
             >
-              {report.status}
+              {isVerifiedLocked && !isDirty && <Lock className="h-3 w-3" />}
+              {isVerifiedLocked && isDirty
+                ? 'Modified Copy (Unsaved)'
+                : report.status}
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            Tab through parameters; derived formulas &amp; High/Low flags update live.
+            {isVerifiedLocked && isDirty
+              ? `Original ${persistedReport.reportNumber} is verified & locked. Saving will create a new separate report.`
+              : isVerifiedLocked
+              ? 'Verified report is locked. Editing any field and saving will create a new separate report.'
+              : 'Save & verify this report to enable Print A4 and PDF download.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Letterhead vs Pre-Printed Toggle */}
-          <button
-            type="button"
-            onClick={() =>
-              setReport((p) => ({ ...p, useLetterhead: !p.useLetterhead }))
-            }
-            className={cn(
-              'rounded-xl border px-3 py-2 text-xs font-semibold transition-colors',
-              report.useLetterhead
-                ? 'border-teal-300 bg-teal-50 text-teal-800'
-                : 'border-amber-300 bg-amber-50 text-amber-800'
-            )}
-          >
-            {report.useLetterhead ? 'Digital Letterhead' : 'Pre-Printed Paper'}
-          </button>
-
-          <button
-            type="button"
-            disabled={saving || !subscriptionOk}
-            onClick={() => void handleSave(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? 'Saving...' : 'Save'}
-          </button>
-
-          {canVerify && (
+          {isVerifiedLocked && isDirty && persistedReport && (
             <button
               type="button"
-              disabled={saving || !subscriptionOk}
-              onClick={() => void handleSave(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              onClick={() => {
+                setReport(persistedReport);
+                setToast(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <FileCheck2 className="h-3.5 w-3.5" />
-              Verify &amp; Sign
+              <RotateCcw className="h-3.5 w-3.5" />
+              Discard Edits
             </button>
           )}
 
           <button
             type="button"
-            onClick={() => handlePrint()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            disabled={saving || !subscriptionOk || (isVerifiedLocked && !isDirty)}
+            onClick={() => void handleSave(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving
+              ? 'Saving...'
+              : isVerifiedLocked
+              ? 'Save as New'
+              : 'Save'}
+          </button>
+
+          {canVerify && (
+            <button
+              type="button"
+              disabled={saving || !subscriptionOk || (isVerifiedLocked && !isDirty)}
+              onClick={() => void handleSave(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <FileCheck2 className="h-3.5 w-3.5" />
+              {isVerifiedLocked
+                ? isDirty
+                  ? 'Verify & Save New'
+                  : 'Verified'
+                : 'Verify & Sign'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={!canExport}
+            title={
+              canExport
+                ? 'Print A4 Report'
+                : 'Save and verify report first to print'
+            }
+            onClick={() => handleRequestPrint()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Printer className="h-3.5 w-3.5" />
             Print A4
@@ -502,9 +567,14 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           <button
             type="button"
-            disabled={downloadingPdf}
+            disabled={downloadingPdf || !canExport}
+            title={
+              canExport
+                ? 'Download PDF Report'
+                : 'Save and verify report first to download PDF'
+            }
             onClick={() => void handleDownloadPdf(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Download className="h-3.5 w-3.5" />
             {downloadingPdf ? 'Building PDF...' : 'PDF'}
@@ -512,10 +582,10 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           <button
             type="button"
-            disabled={downloadingPdf}
+            disabled={downloadingPdf || !canExport}
             onClick={() => void handleDownloadPdf(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:hidden"
-            title="Share PDF"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 sm:hidden"
+            title={canExport ? 'Share PDF' : 'Save and verify report first'}
           >
             <Share2 className="h-3.5 w-3.5" />
           </button>

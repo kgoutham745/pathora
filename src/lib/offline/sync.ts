@@ -255,6 +255,13 @@ export async function saveReportOfflineFirst(
   report: LabReport
 ): Promise<LabReport> {
   const db = getOfflineDB();
+  const existing = await db.reports.get(report.id);
+  if (existing?.status === 'verified') {
+    throw new Error(
+      'Verified reports are locked and cannot be modified. Save changes as a new report.'
+    );
+  }
+
   const nextReport: LabReport = {
     ...report,
     updatedAt: new Date().toISOString(),
