@@ -1,18 +1,25 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   Image as ImageIcon,
   LayoutTemplate,
+  Lock,
   QrCode,
   Save,
   Signature,
   Upload,
+  Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
 import { SampleLabLogo } from '@/components/reports/SampleLabLogo';
+import {
+  canUserManageLabSettings,
+  canUserManageLabUsers,
+} from '@/lib/pathology/permissions';
 import {
   DEFAULT_LAB_SETTINGS,
   DEFAULT_TEMPLATE_CONFIG,
@@ -96,9 +103,12 @@ export default function LabSettingsPage() {
     }
   };
 
+  const canManageSettings = canUserManageLabSettings(profile);
+  const canManageUsers = canUserManageLabUsers(profile);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form) return;
+    if (!form || !canManageSettings) return;
     setSaving(true);
     setSavedMsg('');
     try {
@@ -128,15 +138,39 @@ export default function LabSettingsPage() {
               Configure lab branding, optional signatures, A4/pre-printed margins, and QR privacy.
             </p>
           </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? 'Saving...' : 'Save All Settings'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canManageUsers && (
+              <Link
+                href="/settings/users"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Users className="h-4 w-4 text-teal-700" />
+                Manage Team &amp; Permissions
+              </Link>
+            )}
+            {canManageSettings && (
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? 'Saving...' : 'Save All Settings'}
+              </button>
+            )}
+          </div>
         </div>
+
+        {!canManageSettings && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <span>
+              {profile && !profile.isActive
+                ? 'Your account is disabled. Lab settings are read-only.'
+                : 'Read-only view: Only the Lab Admin or staff granted Settings permission can modify lab settings.'}
+            </span>
+          </div>
+        )}
 
         {savedMsg && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
@@ -145,7 +179,7 @@ export default function LabSettingsPage() {
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <fieldset disabled={!canManageSettings} className="grid gap-6 lg:grid-cols-2">
           {/* Lab Identity & Logo */}
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
@@ -827,7 +861,7 @@ export default function LabSettingsPage() {
               />
             </div>
           </div>
-        </div>
+        </fieldset>
       </form>
     </AppShell>
   );

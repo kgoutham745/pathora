@@ -36,12 +36,17 @@ import {
   hasReportContentChanges,
 } from '@/lib/pathology/report-lifecycle';
 import {
+  canUserCreatePdf,
+  canUserEditLabCatalog,
+  canUserVerifyReports,
+} from '@/lib/pathology/permissions';
+import {
   loadLabReports,
   loadTestTemplates,
   saveReportOfflineFirst,
   saveTemplateOfflineFirst,
 } from '@/lib/offline/sync';
-import { cn, generateReportNumber, isSubscriptionActive } from '@/lib/utils';
+import { cn, generateReportNumber } from '@/lib/utils';
 import { ReportPrintTemplate } from './ReportPrintTemplate';
 import { TestItemCard } from './TestItemCard';
 
@@ -160,8 +165,9 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     });
   };
 
-  const subscriptionOk =
-    !lab || isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
+  const isAccountActive = profile?.isActive ?? true;
+  const pdfAllowed = canUserCreatePdf(profile, lab);
+  const canEditCatalog = canUserEditLabCatalog(profile);
 
   const isDirty = useMemo(
     () => hasReportContentChanges(report, persistedReport),
@@ -169,8 +175,8 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
   );
   const isVerifiedLocked = persistedReport?.status === 'verified';
   const canExport = useMemo(
-    () => canPrintOrDownloadReport(report, persistedReport),
-    [report, persistedReport]
+    () => pdfAllowed && canPrintOrDownloadReport(report, persistedReport),
+    [pdfAllowed, persistedReport, report]
   );
 
   const departments = useMemo(() => {
@@ -348,10 +354,10 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
   const handleSave = async (verify = false) => {
     setToast(null);
-    if (!subscriptionOk) {
+    if (!isAccountActive) {
       setToast({
         type: 'err',
-        text: 'Subscription is inactive. Cannot save or modify reports.',
+        text: 'Your account is disabled. Contact your administrator or support team.',
       });
       return;
     }
@@ -416,6 +422,20 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
   };
 
   const handleRequestPrint = () => {
+    if (!isAccountActive) {
+      setToast({
+        type: 'err',
+        text: 'Your account is disabled and cannot print reports.',
+      });
+      return;
+    }
+    if (!pdfAllowed) {
+      setToast({
+        type: 'err',
+        text: 'Lab subscription has expired. Contact your admin or support team to renew before printing or generating PDFs.',
+      });
+      return;
+    }
     if (!canExport) {
       setToast({
         type: 'err',
@@ -427,6 +447,20 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
   };
 
   const handleDownloadPdf = async (share = false) => {
+    if (!isAccountActive) {
+      setToast({
+        type: 'err',
+        text: 'Your account is disabled and cannot download PDFs.',
+      });
+      return;
+    }
+    if (!pdfAllowed) {
+      setToast({
+        type: 'err',
+        text: 'Lab subscription has expired. Contact your admin or support team to renew before generating PDFs.',
+      });
+      return;
+    }
     if (!canExport) {
       setToast({
         type: 'err',
@@ -477,8 +511,25 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     }
   };
 
-  const canVerify =
-    profile?.role === 'pathologist' || profile?.role === 'lab_admin';
+  const canVerify = canUserVerifyReports(profile);
+
+  if (!isAccountActive) {
+    return (
+      <div className="rounded-2xl border border-rose-300 bg-rose-50 p-6 text-rose-900 shadow-sm">
+        <div className="flex items-start gap-3">
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+          <div>
+            <h1 className="text-base font-bold">Account is Disabled</h1>
+            <p className="mt-1 text-sm text-rose-800">
+              Your account is currently disabled, so report editing, saving,
+              printing, and PDF generation are blocked. Please contact your lab
+              administrator or support team.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -508,7 +559,9 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            {isVerifiedLocked && isDirty
+            {!pdfAllowed
+              ? 'Lab subscription expired — you can view and edit records, but PDF & printing require renewal.'
+              : isVerifiedLocked && isDirty
               ? `Original ${persistedReport.reportNumber} is verified & locked. Saving will create a new separate report.`
               : isVerifiedLocked
               ? 'Verified report is locked. Editing any field and saving will create a new separate report.'
@@ -533,7 +586,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           <button
             type="button"
-            disabled={saving || !subscriptionOk || (isVerifiedLocked && !isDirty)}
+            disabled={saving || (isVerifiedLocked && !isDirty)}
             onClick={() => void handleSave(false)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
@@ -548,7 +601,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
           {canVerify && (
             <button
               type="button"
-              disabled={saving || !subscriptionOk || (isVerifiedLocked && !isDirty)}
+              disabled={saving || (isVerifiedLocked && !isDirty)}
               onClick={() => void handleSave(true)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
@@ -565,7 +618,9 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
             type="button"
             disabled={!canExport}
             title={
-              canExport
+              !pdfAllowed
+                ? 'Subscription expired — renew to print reports'
+                : canExport
                 ? 'Print A4 Report'
                 : 'Save and verify report first to print'
             }
@@ -580,7 +635,9 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
             type="button"
             disabled={downloadingPdf || !canExport}
             title={
-              canExport
+              !pdfAllowed
+                ? 'Subscription expired — renew to download PDF'
+                : canExport
                 ? 'Download PDF Report'
                 : 'Save and verify report first to download PDF'
             }
@@ -997,7 +1054,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                   onNotesChange={handleNotesChange}
                   onUpdateItem={handleUpdateItem}
                   onSaveAsLabTemplate={
-                    lab?.id ? handleSaveItemAsLabTemplate : undefined
+                    canEditCatalog && lab?.id ? handleSaveItemAsLabTemplate : undefined
                   }
                 />
               ))

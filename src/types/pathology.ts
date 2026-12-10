@@ -128,6 +128,9 @@ export interface UserProfile {
   qualification: string;
   signatureUrl: string;
   isActive: boolean;
+  isRootAdmin?: boolean;
+  canManageSettings?: boolean;
+  canEditCatalog?: boolean;
 }
 
 export interface ReportParameterResult {

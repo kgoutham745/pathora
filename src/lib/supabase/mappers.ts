@@ -46,6 +46,9 @@ export function mapProfileRow(row: Record<string, unknown>): UserProfile {
     qualification: String(row.qualification ?? ''),
     signatureUrl: String(row.signature_url ?? ''),
     isActive: Boolean(row.is_active ?? true),
+    isRootAdmin: Boolean(row.is_root_admin ?? false),
+    canManageSettings: Boolean(row.can_manage_settings ?? false),
+    canEditCatalog: Boolean(row.can_edit_catalog ?? false),
   };
 }
 

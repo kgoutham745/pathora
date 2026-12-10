@@ -471,6 +471,9 @@ export async function refreshLabContextFromSupabase(): Promise<{
       qualification: String(profileRow.qualification ?? ''),
       signatureUrl: String(profileRow.signature_url ?? ''),
       isActive: Boolean(profileRow.is_active ?? true),
+      isRootAdmin: Boolean(profileRow.is_root_admin ?? false),
+      canManageSettings: Boolean(profileRow.can_manage_settings ?? false),
+      canEditCatalog: Boolean(profileRow.can_edit_catalog ?? false),
     };
 
     let lab: LabRecord | null = null;

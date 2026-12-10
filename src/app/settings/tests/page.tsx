@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Edit3,
   FlaskConical,
+  Lock,
   Plus,
   Save,
   Trash2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { canUserEditLabCatalog } from '@/lib/pathology/permissions';
 import {
   loadTestTemplates,
   saveTemplateOfflineFirst,
@@ -23,16 +25,19 @@ import {
 } from '@/types/pathology';
 
 export default function TestCatalogPage() {
-  const { lab } = useAppContext();
+  const { lab, profile } = useAppContext();
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
   const [editing, setEditing] = useState<TestTemplate | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
+
+  const canEditCatalog = canUserEditLabCatalog(profile);
 
   useEffect(() => {
     void loadTestTemplates(lab?.id ?? null).then(setTemplates);
   }, [lab?.id]);
 
   const startNewTest = () => {
+    if (!canEditCatalog) return;
     setEditing({
       id: crypto.randomUUID(),
       labId: lab?.id ?? 'demo-lab-001',
@@ -60,6 +65,7 @@ export default function TestCatalogPage() {
   };
 
   const startCustomize = (tpl: TestTemplate) => {
+    if (!canEditCatalog) return;
     // If editing a global master test, create a lab-scoped override copy
     if (tpl.labId === null) {
       setEditing({
@@ -95,7 +101,7 @@ export default function TestCatalogPage() {
 
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || !canEditCatalog) return;
     await saveTemplateOfflineFirst(editing);
     const updated = await loadTestTemplates(lab?.id ?? null);
     setTemplates(updated);
@@ -115,15 +121,28 @@ export default function TestCatalogPage() {
               Customize reference ranges/units on standard tests or create brand-new tests with formulas.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={startNewTest}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
-          >
-            <Plus className="h-4 w-4" />
-            Create Custom Test
-          </button>
+          {canEditCatalog && (
+            <button
+              type="button"
+              onClick={startNewTest}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+            >
+              <Plus className="h-4 w-4" />
+              Create Custom Test
+            </button>
+          )}
         </div>
+
+        {!canEditCatalog && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <span>
+              {profile && !profile.isActive
+                ? 'Your account is disabled. Test catalog editing is blocked.'
+                : 'Read-only view: Only the Lab Admin or staff granted Catalog permission can add or edit test templates for your lab.'}
+            </span>
+          </div>
+        )}
 
         {savedMsg && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
@@ -153,14 +172,16 @@ export default function TestCatalogPage() {
                   {tpl.sampleType}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => startCustomize(tpl)}
-                className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                {tpl.labId ? 'Edit Test' : 'Customize for Lab'}
-              </button>
+              {canEditCatalog && (
+                <button
+                  type="button"
+                  onClick={() => startCustomize(tpl)}
+                  className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  {tpl.labId ? 'Edit Test' : 'Customize for Lab'}
+                </button>
+              )}
             </div>
           ))}
         </div>

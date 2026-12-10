@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { mapLabRow } from '@/lib/supabase/mappers';
 
 async function verifySuperAdmin() {
@@ -185,6 +186,58 @@ export async function PATCH(req: Request) {
     }
 
     return NextResponse.json({ lab: mapLabRow(data as Record<string, unknown>) });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Server error' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const authCtx = await verifySuperAdmin();
+    if (!authCtx) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    let labId = searchParams.get('id');
+    if (!labId) {
+      const body = await req.json().catch(() => ({}));
+      labId = typeof body?.id === 'string' ? body.id : null;
+    }
+
+    const idCheck = z.string().uuid().safeParse(labId);
+    if (!idCheck.success) {
+      return NextResponse.json({ error: 'Valid lab id is required' }, { status: 400 });
+    }
+
+    const targetLabId = idCheck.data;
+    const admin = createAdminSupabaseClient();
+
+    // Remove auth accounts for all users in this lab so no orphaned auth users remain
+    const { data: labProfiles } = await admin
+      .from('profiles')
+      .select('id, role')
+      .eq('lab_id', targetLabId);
+
+    for (const p of labProfiles ?? []) {
+      if (p.role !== 'super_admin') {
+        await admin.auth.admin.deleteUser(String(p.id)).catch(() => undefined);
+      }
+    }
+
+    const { error: deleteErr } = await admin
+      .from('labs')
+      .delete()
+      .eq('id', targetLabId);
+
+    if (deleteErr) {
+      return NextResponse.json({ error: deleteErr.message }, { status: 400 });
+    }
+
+    return NextResponse.json({ deletedId: targetLabId });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Server error' },

@@ -13,16 +13,23 @@ import {
   FilePlus2,
   FlaskConical,
   Settings,
+  ShieldAlert,
   Timer,
   TrendingDown,
   TrendingUp,
+  Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
 import { loadLabReports, loadTestTemplates } from '@/lib/offline/sync';
 import { computeDashboardMetrics } from '@/lib/pathology/dashboard-metrics';
+import {
+  canUserEditLabCatalog,
+  canUserManageLabSettings,
+  canUserManageLabUsers,
+} from '@/lib/pathology/permissions';
 import { LabReport } from '@/types/pathology';
-import { cn, formatDateTime } from '@/lib/utils';
+import { cn, formatDateTime, isSubscriptionActive } from '@/lib/utils';
 
 export default function LabDashboardPage() {
   const { lab, profile } = useAppContext();
@@ -49,9 +56,47 @@ export default function LabDashboardPage() {
       ? `${metrics.avgTurnaroundMinutes} min`
       : `${(metrics.avgTurnaroundMinutes / 60).toFixed(1)} hr`;
 
+  const isDisabled = profile ? !profile.isActive : false;
+  const subscriptionOk =
+    !lab || isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
+  const canEditCatalog = canUserEditLabCatalog(profile);
+  const canManageSettings = canUserManageLabSettings(profile);
+  const canManageUsers = canUserManageLabUsers(profile);
+
   return (
     <AppShell requireRole="lab">
       <div className="space-y-6">
+        {isDisabled && (
+          <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900 shadow-sm">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+            <div>
+              <h2 className="text-sm font-bold">Account is Disabled</h2>
+              <p className="mt-0.5 text-xs text-rose-800">
+                Your account has been disabled and cannot perform any operations
+                right now. Please contact your lab administrator or Pathora
+                support team to restore access.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!isDisabled && !subscriptionOk && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-sm">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <h2 className="text-sm font-bold">
+                Account Subscription Expired
+              </h2>
+              <p className="mt-0.5 text-xs text-amber-900">
+                Your lab&apos;s subscription ({lab?.subscriptionStatus}) has
+                expired. You can still view all reports and manage records, but
+                creating new PDFs or printing reports is disabled. Please contact
+                your administrator or support team to renew your subscription.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
@@ -61,13 +106,20 @@ export default function LabDashboardPage() {
               {lab?.name} • {templateCount} active test panels ready (online &amp; offline)
             </p>
           </div>
-          <Link
-            href="/reports/new"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
-          >
-            <FilePlus2 className="h-4 w-4" />
-            Generate New Report
-          </Link>
+          {isDisabled ? (
+            <span className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500">
+              <FilePlus2 className="h-4 w-4" />
+              Account Disabled
+            </span>
+          ) : (
+            <Link
+              href="/reports/new"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Generate New Report
+            </Link>
+          )}
         </div>
 
         {/* Summary KPI Cards */}
@@ -300,30 +352,52 @@ export default function LabDashboardPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Quick Actions</h2>
-            <Link
-              href="/reports/new"
-              className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
-            >
-              <FilePlus2 className="h-5 w-5 text-teal-700" />
-              <div>
-                <div className="text-sm font-semibold">New Lab Report</div>
-                <div className="text-xs text-slate-500">
-                  CBC, LFT, KFT, Urine, Serology &amp; more
+            {!isDisabled && (
+              <Link
+                href="/reports/new"
+                className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
+              >
+                <FilePlus2 className="h-5 w-5 text-teal-700" />
+                <div>
+                  <div className="text-sm font-semibold">New Lab Report</div>
+                  <div className="text-xs text-slate-500">
+                    CBC, LFT, KFT, Urine, Serology &amp; more
+                  </div>
                 </div>
-              </div>
-            </Link>
+              </Link>
+            )}
             <Link
               href="/settings/tests"
               className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
             >
               <FlaskConical className="h-5 w-5 text-teal-700" />
               <div>
-                <div className="text-sm font-semibold">Customize Test Catalog</div>
+                <div className="text-sm font-semibold">
+                  {canEditCatalog ? 'Customize Test Catalog' : 'View Test Catalog'}
+                </div>
                 <div className="text-xs text-slate-500">
-                  Edit reference ranges or add custom tests
+                  {canEditCatalog
+                    ? 'Edit reference ranges or add custom tests'
+                    : 'Browse standard & lab reference ranges'}
                 </div>
               </div>
             </Link>
+            {canManageUsers && (
+              <Link
+                href="/settings/users"
+                className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
+              >
+                <Users className="h-5 w-5 text-teal-700" />
+                <div>
+                  <div className="text-sm font-semibold">
+                    Lab Team &amp; Permissions
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Enable/disable staff and grant settings/catalog access
+                  </div>
+                </div>
+              </Link>
+            )}
             <Link
               href="/settings"
               className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
@@ -331,7 +405,9 @@ export default function LabDashboardPage() {
               <Settings className="h-5 w-5 text-teal-700" />
               <div>
                 <div className="text-sm font-semibold">
-                  Lab Branding &amp; Report Layout
+                  {canManageSettings
+                    ? 'Lab Branding & Report Layout'
+                    : 'View Lab Profile'}
                 </div>
                 <div className="text-xs text-slate-500">
                   Logo, signatures, margins &amp; QR settings

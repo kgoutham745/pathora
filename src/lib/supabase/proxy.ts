@@ -2,7 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 const PROTECTED_PAGE_PREFIXES = ['/dashboard', '/reports', '/settings', '/admin'];
-const PROTECTED_API_PREFIXES = ['/api/admin'];
+const PROTECTED_API_PREFIXES = ['/api/admin', '/api/lab'];
 
 function isProtectedPage(pathname: string): boolean {
   return PROTECTED_PAGE_PREFIXES.some(
@@ -116,20 +116,13 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // User is authenticated — check role & active status on protected pages or /login
+  // User is authenticated — check role on protected pages or /login
   if (isProtectedPage(pathname) || pathname === '/login') {
     const { data: profile } = await supabase
       .from('profiles')
       .select('role, is_active')
       .eq('id', userId)
       .maybeSingle();
-
-    if (profile && !profile.is_active) {
-      await supabase.auth.signOut();
-      return redirectWithCookies(request, supabaseResponse, '/login', {
-        error: 'inactive',
-      });
-    }
 
     const role = profile?.role;
 

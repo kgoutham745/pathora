@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Settings,
   ShieldAlert,
+  Users,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -65,6 +66,7 @@ export function AppShell({
   }
 
   const isSuperAdmin = profile.role === 'super_admin';
+  const isDisabled = !profile.isActive;
   const subscriptionOk =
     isSuperAdmin ||
     !lab ||
@@ -77,6 +79,9 @@ export function AppShell({
         { href: '/reports/new', label: 'New Report', icon: FilePlus2 },
         { href: '/reports', label: 'History', icon: ClipboardList },
         { href: '/settings/tests', label: 'Test Catalog', icon: FlaskConical },
+        ...(profile.role === 'lab_admin'
+          ? [{ href: '/settings/users', label: 'Team', icon: Users }]
+          : []),
         { href: '/settings', label: 'Lab Settings', icon: Settings },
       ];
 
@@ -147,9 +152,14 @@ export function AppShell({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => void syncNow()}
+              disabled={!profile.isActive}
+              onClick={() => {
+                if (profile.isActive) void syncNow();
+              }}
               title={
-                isOnline
+                !profile.isActive
+                  ? 'Account disabled'
+                  : isOnline
                   ? pendingSyncCount > 0
                     ? 'Click to sync pending offline reports'
                     : 'Online & Synced'
@@ -209,11 +219,19 @@ export function AppShell({
           </div>
         </div>
 
-        {/* Subscription Warning Banner */}
-        {!subscriptionOk && (
-          <div className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-center text-xs font-medium text-rose-800">
+        {/* Disabled Account Banner */}
+        {isDisabled && (
+          <div className="border-t border-rose-300 bg-rose-600 px-4 py-2 text-center text-xs font-semibold text-white">
             <ShieldAlert className="mr-1.5 inline h-4 w-4" />
-            Lab subscription is {lab?.subscriptionStatus}. You can view past reports, but creating or editing reports is paused until renewed by your administrator.
+            Account is disabled — you cannot perform any operations. Contact your administrator or support team.
+          </div>
+        )}
+
+        {/* Subscription Warning Banner */}
+        {!isDisabled && !subscriptionOk && (
+          <div className="border-t border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">
+            <ShieldAlert className="mr-1.5 inline h-4 w-4 text-amber-700" />
+            Lab subscription has expired ({lab?.subscriptionStatus}). You can view and manage records, but creating new PDFs is disabled. Contact your administrator or support team to renew.
           </div>
         )}
       </header>
