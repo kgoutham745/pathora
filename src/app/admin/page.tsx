@@ -7,10 +7,13 @@ import {
   CheckCircle2,
   Crown,
   Edit3,
+  FileBarChart2,
   Plus,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   UserPlus,
   Users,
   X,
@@ -26,10 +29,31 @@ import {
   UserProfile,
 } from '@/types/pathology';
 import { isRootSuperAdmin } from '@/lib/pathology/permissions';
+import { PLAN_TIER_CONFIG, computePlanExpiryIso } from '@/lib/pathology/plans';
 import { DEMO_LAB, DEMO_PROFILES } from '@/lib/demo/sandbox';
-import { cn, formatDateOnly } from '@/lib/utils';
+import { cn, formatDateOnly, isSubscriptionActive } from '@/lib/utils';
 
-type AdminLabItem = LabRecord & { userCount?: number; reportCount?: number };
+type AdminLabItem = LabRecord & {
+  userCount?: number;
+  reportCount?: number;
+  thisMonthReportCount?: number;
+  lastMonthReportCount?: number;
+  monthDeltaCount?: number;
+  monthDeltaPercent?: number | null;
+  isActiveSubscription?: boolean;
+};
+
+interface AdminPlatformSummary {
+  totalLabs: number;
+  activeLabs: number;
+  expiredLabs: number;
+  totalUserAccounts: number;
+  totalReports: number;
+  thisMonthReports: number;
+  lastMonthReports: number;
+  monthDeltaCount: number;
+  monthDeltaPercent: number | null;
+}
 
 type PendingDelete =
   | { kind: 'lab'; lab: AdminLabItem }
@@ -42,6 +66,7 @@ export default function SuperAdminPage() {
   const isRootAdmin = isRootSuperAdmin(profile);
 
   const [labs, setLabs] = useState<AdminLabItem[]>([]);
+  const [summary, setSummary] = useState<AdminPlatformSummary | null>(null);
   const [selectedLabId, setSelectedLabId] = useState<string | null>(null);
   const [labUsers, setLabUsers] = useState<UserProfile[]>([]);
   const [appAdmins, setAppAdmins] = useState<UserProfile[]>([]);
@@ -51,7 +76,7 @@ export default function SuperAdminPage() {
   );
 
   const [showNewLabModal, setShowNewLabModal] = useState(false);
-  const [newLabForm, setNewLabForm] = useState({
+  const [newLabForm, setNewLabForm] = useState(() => ({
     name: '',
     slug: '',
     address: '',
@@ -60,10 +85,10 @@ export default function SuperAdminPage() {
     registrationNo: '',
     subscriptionPlan: 'trial' as SubscriptionPlan,
     subscriptionStatus: 'trial' as SubscriptionStatus,
-    subscriptionExpiresAt: '',
-    maxUsers: 5,
-    monthlyReportLimit: 500,
-  });
+    subscriptionExpiresAt: computePlanExpiryIso('trial').slice(0, 10),
+    maxUsers: PLAN_TIER_CONFIG.trial.defaultMaxUsers,
+    monthlyReportLimit: PLAN_TIER_CONFIG.trial.defaultMonthlyReportLimit,
+  }));
 
   const [newUserForm, setNewUserForm] = useState({
     fullName: '',
@@ -98,8 +123,39 @@ export default function SuperAdminPage() {
         const stored = localStorage.getItem('pathora_demo_labs');
         const parsed: AdminLabItem[] = stored
           ? JSON.parse(stored)
-          : [{ ...DEMO_LAB, userCount: 2, reportCount: 0 }];
+          : [
+              {
+                ...DEMO_LAB,
+                userCount: 2,
+                reportCount: 0,
+                thisMonthReportCount: 0,
+                lastMonthReportCount: 0,
+                monthDeltaCount: 0,
+                monthDeltaPercent: null,
+                isActiveSubscription: true,
+              },
+            ];
         setLabs(parsed);
+        const activeCount = parsed.filter((l) =>
+          isSubscriptionActive(l.subscriptionStatus, l.subscriptionExpiresAt)
+        ).length;
+        setSummary({
+          totalLabs: parsed.length,
+          activeLabs: activeCount,
+          expiredLabs: parsed.length - activeCount,
+          totalUserAccounts: parsed.reduce((acc, l) => acc + (l.userCount ?? 0), 0),
+          totalReports: parsed.reduce((acc, l) => acc + (l.reportCount ?? 0), 0),
+          thisMonthReports: parsed.reduce(
+            (acc, l) => acc + (l.thisMonthReportCount ?? 0),
+            0
+          ),
+          lastMonthReports: parsed.reduce(
+            (acc, l) => acc + (l.lastMonthReportCount ?? 0),
+            0
+          ),
+          monthDeltaCount: 0,
+          monthDeltaPercent: null,
+        });
         if (!selectedLabId && parsed[0]) {
           setSelectedLabId(parsed[0].id);
         }
@@ -110,6 +166,7 @@ export default function SuperAdminPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load labs');
       setLabs(data.labs ?? []);
+      setSummary(data.summary ?? null);
       if (!selectedLabId && data.labs?.[0]) {
         setSelectedLabId(data.labs[0].id);
       }
@@ -663,6 +720,100 @@ export default function SuperAdminPage() {
               </div>
             )}
 
+            {/* Platform Analytics Summary Cards */}
+            {summary && (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+                    <span>Active Labs</span>
+                    <Building2 className="h-4 w-4 text-emerald-600" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-slate-900">
+                    {summary.activeLabs}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    of {summary.totalLabs} registered
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+                    <span>Expired Labs</span>
+                    <ShieldAlert className="h-4 w-4 text-rose-600" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-slate-900">
+                    {summary.expiredLabs}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Expired, past due, or suspended
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+                    <span>User Accounts</span>
+                    <Users className="h-4 w-4 text-indigo-600" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-slate-900">
+                    {summary.totalUserAccounts}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Total platform accounts
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+                    <span>Reports This Month</span>
+                    <FileBarChart2 className="h-4 w-4 text-teal-700" />
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-2">
+                    <span className="text-2xl font-bold text-slate-900">
+                      {summary.thisMonthReports}
+                    </span>
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold',
+                        summary.monthDeltaCount > 0
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : summary.monthDeltaCount < 0
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-slate-100 text-slate-600'
+                      )}
+                    >
+                      {summary.monthDeltaCount > 0 ? (
+                        <TrendingUp className="h-3 w-3" />
+                      ) : summary.monthDeltaCount < 0 ? (
+                        <TrendingDown className="h-3 w-3" />
+                      ) : null}
+                      {summary.monthDeltaCount >= 0
+                        ? `+${summary.monthDeltaCount}`
+                        : summary.monthDeltaCount}
+                      {summary.monthDeltaPercent !== null
+                        ? ` (${summary.monthDeltaPercent > 0 ? '+' : ''}${summary.monthDeltaPercent}%)`
+                        : ''}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Previous month: {summary.lastMonthReports}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
+                    <span>Total Reports</span>
+                    <CheckCircle2 className="h-4 w-4 text-teal-700" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-slate-900">
+                    {summary.totalReports}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Across all labs
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Root Master Admin: Manage App Admin Users */}
             {isRootAdmin && (
               <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
@@ -833,6 +984,13 @@ export default function SuperAdminPage() {
                     <div className="space-y-2">
                       {labs.map((lab) => {
                         const active = lab.id === selectedLabId;
+                        const subActive =
+                          lab.isActiveSubscription ??
+                          isSubscriptionActive(
+                            lab.subscriptionStatus,
+                            lab.subscriptionExpiresAt
+                          );
+                        const delta = lab.monthDeltaCount ?? 0;
                         return (
                           <button
                             key={lab.id}
@@ -851,21 +1009,48 @@ export default function SuperAdminPage() {
                                   {lab.name}
                                 </div>
                                 <div className="text-xs text-slate-500">
-                                  /{lab.slug} • {lab.userCount ?? 0} users •{' '}
-                                  {lab.reportCount ?? 0} reports
+                                  /{lab.slug} • {lab.userCount ?? 0}/
+                                  {lab.maxUsers} users • {lab.reportCount ?? 0}{' '}
+                                  total reports
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                                  <span className="font-medium text-slate-700">
+                                    This month: {lab.thisMonthReportCount ?? 0}/
+                                    {lab.monthlyReportLimit}
+                                  </span>
+                                  <span
+                                    className={cn(
+                                      'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.2 font-semibold',
+                                      delta > 0
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : delta < 0
+                                        ? 'bg-rose-50 text-rose-700'
+                                        : 'bg-slate-100 text-slate-600'
+                                    )}
+                                  >
+                                    {delta > 0 ? (
+                                      <TrendingUp className="h-2.5 w-2.5" />
+                                    ) : delta < 0 ? (
+                                      <TrendingDown className="h-2.5 w-2.5" />
+                                    ) : null}
+                                    {delta >= 0 ? `+${delta}` : delta} vs prev mo
+                                    {lab.monthDeltaPercent !== null &&
+                                    lab.monthDeltaPercent !== undefined
+                                      ? ` (${lab.monthDeltaPercent > 0 ? '+' : ''}${lab.monthDeltaPercent}%)`
+                                      : ''}
+                                  </span>
                                 </div>
                               </div>
                               <span
                                 className={cn(
-                                  'rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase',
-                                  lab.subscriptionStatus === 'active'
+                                  'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase',
+                                  subActive
                                     ? 'bg-emerald-100 text-emerald-800'
-                                    : lab.subscriptionStatus === 'trial'
-                                    ? 'bg-sky-100 text-sky-800'
                                     : 'bg-rose-100 text-rose-800'
                                 )}
                               >
-                                {lab.subscriptionPlan} / {lab.subscriptionStatus}
+                                {lab.subscriptionPlan} •{' '}
+                                {subActive ? 'Active' : 'Expired'}
                               </span>
                             </div>
                           </button>
@@ -902,24 +1087,97 @@ export default function SuperAdminPage() {
                         </button>
                       </div>
 
+                      {/* Selected Lab Quick Metrics */}
+                      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <div className="text-[11px] font-semibold uppercase text-slate-500">
+                            This Month
+                          </div>
+                          <div className="mt-1 text-lg font-bold text-slate-900">
+                            {selectedLab.thisMonthReportCount ?? 0}
+                            <span className="text-xs font-normal text-slate-500">
+                              {' '}
+                              / {selectedLab.monthlyReportLimit}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <div className="text-[11px] font-semibold uppercase text-slate-500">
+                            Prev Month
+                          </div>
+                          <div className="mt-1 text-lg font-bold text-slate-900">
+                            {selectedLab.lastMonthReportCount ?? 0}
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <div className="text-[11px] font-semibold uppercase text-slate-500">
+                            MoM Change
+                          </div>
+                          <div
+                            className={cn(
+                              'mt-1 text-lg font-bold',
+                              (selectedLab.monthDeltaCount ?? 0) > 0
+                                ? 'text-emerald-700'
+                                : (selectedLab.monthDeltaCount ?? 0) < 0
+                                ? 'text-rose-700'
+                                : 'text-slate-800'
+                            )}
+                          >
+                            {(selectedLab.monthDeltaCount ?? 0) >= 0
+                              ? `+${selectedLab.monthDeltaCount ?? 0}`
+                              : selectedLab.monthDeltaCount}
+                            {selectedLab.monthDeltaPercent !== null &&
+                            selectedLab.monthDeltaPercent !== undefined
+                              ? ` (${selectedLab.monthDeltaPercent > 0 ? '+' : ''}${selectedLab.monthDeltaPercent}%)`
+                              : ''}
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <div className="text-[11px] font-semibold uppercase text-slate-500">
+                            Total / Users
+                          </div>
+                          <div className="mt-1 text-lg font-bold text-slate-900">
+                            {selectedLab.reportCount ?? 0}{' '}
+                            <span className="text-xs font-normal text-slate-500">
+                              / {selectedLab.userCount ?? 0}u
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
                           <label className="mb-1 block text-xs font-medium text-slate-600">
-                            Plan Tier
+                            Plan Tier (auto-applies duration &amp; limits)
                           </label>
                           <select
                             value={selectedLab.subscriptionPlan}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextPlan = e.target.value as SubscriptionPlan;
+                              const spec = PLAN_TIER_CONFIG[nextPlan];
                               void handleUpdateSubscription(selectedLab, {
-                                subscriptionPlan: e.target.value as SubscriptionPlan,
-                              })
-                            }
+                                subscriptionPlan: nextPlan,
+                                maxUsers: spec.defaultMaxUsers,
+                                monthlyReportLimit:
+                                  spec.defaultMonthlyReportLimit,
+                                subscriptionExpiresAt:
+                                  computePlanExpiryIso(nextPlan),
+                              });
+                            }}
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                           >
-                            <option value="trial">Trial</option>
-                            <option value="basic">Basic</option>
-                            <option value="pro">Pro</option>
-                            <option value="enterprise">Enterprise</option>
+                            <option value="trial">
+                              Trial ({PLAN_TIER_CONFIG.trial.durationLabel})
+                            </option>
+                            <option value="basic">
+                              Basic ({PLAN_TIER_CONFIG.basic.durationLabel})
+                            </option>
+                            <option value="pro">
+                              Pro ({PLAN_TIER_CONFIG.pro.durationLabel})
+                            </option>
+                            <option value="enterprise">
+                              Enterprise ({PLAN_TIER_CONFIG.enterprise.durationLabel})
+                            </option>
                           </select>
                         </div>
 
@@ -946,7 +1204,7 @@ export default function SuperAdminPage() {
 
                         <div>
                           <label className="mb-1 block text-xs font-medium text-slate-600">
-                            Max Lab Users
+                            Max User Accounts
                           </label>
                           <input
                             type="number"
@@ -962,6 +1220,24 @@ export default function SuperAdminPage() {
                         </div>
 
                         <div>
+                          <label className="mb-1 block text-xs font-medium text-slate-600">
+                            Max Reports / Month
+                          </label>
+                          <input
+                            type="number"
+                            min={10}
+                            value={selectedLab.monthlyReportLimit}
+                            onChange={(e) =>
+                              void handleUpdateSubscription(selectedLab, {
+                                monthlyReportLimit:
+                                  Number(e.target.value) || 100,
+                              })
+                            }
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
                           <label className="mb-1 block text-xs font-medium text-slate-600">
                             Expiry Date (blank = no expiry)
                           </label>
@@ -1272,48 +1548,103 @@ export default function SuperAdminPage() {
                   }
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <select
-                    value={newLabForm.subscriptionPlan}
-                    onChange={(e) =>
-                      setNewLabForm((p) => ({
-                        ...p,
-                        subscriptionPlan: e.target.value as SubscriptionPlan,
-                      }))
-                    }
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  >
-                    <option value="trial">Trial</option>
-                    <option value="basic">Basic</option>
-                    <option value="pro">Pro</option>
-                    <option value="enterprise">Enterprise</option>
-                  </select>
-                  <select
-                    value={newLabForm.subscriptionStatus}
-                    onChange={(e) =>
-                      setNewLabForm((p) => ({
-                        ...p,
-                        subscriptionStatus: e.target.value as SubscriptionStatus,
-                      }))
-                    }
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  >
-                    <option value="trial">Trial</option>
-                    <option value="active">Active</option>
-                  </select>
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Max Users"
-                    value={newLabForm.maxUsers}
-                    onChange={(e) =>
-                      setNewLabForm((p) => ({
-                        ...p,
-                        maxUsers: Number(e.target.value) || 5,
-                      }))
-                    }
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                      Plan Tier
+                    </label>
+                    <select
+                      value={newLabForm.subscriptionPlan}
+                      onChange={(e) => {
+                        const plan = e.target.value as SubscriptionPlan;
+                        const spec = PLAN_TIER_CONFIG[plan];
+                        setNewLabForm((p) => ({
+                          ...p,
+                          subscriptionPlan: plan,
+                          maxUsers: spec.defaultMaxUsers,
+                          monthlyReportLimit: spec.defaultMonthlyReportLimit,
+                          subscriptionExpiresAt: computePlanExpiryIso(plan).slice(
+                            0,
+                            10
+                          ),
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    >
+                      <option value="trial">Trial (1 Month)</option>
+                      <option value="basic">Basic (3 Months)</option>
+                      <option value="pro">Pro (6 Months)</option>
+                      <option value="enterprise">Enterprise (1 Year)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                      Status
+                    </label>
+                    <select
+                      value={newLabForm.subscriptionStatus}
+                      onChange={(e) =>
+                        setNewLabForm((p) => ({
+                          ...p,
+                          subscriptionStatus: e.target.value as SubscriptionStatus,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    >
+                      <option value="trial">Trial</option>
+                      <option value="active">Active</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                      Max Users
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={newLabForm.maxUsers}
+                      onChange={(e) =>
+                        setNewLabForm((p) => ({
+                          ...p,
+                          maxUsers: Number(e.target.value) || 5,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                      Max Reports / Month
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      value={newLabForm.monthlyReportLimit}
+                      onChange={(e) =>
+                        setNewLabForm((p) => ({
+                          ...p,
+                          monthlyReportLimit: Number(e.target.value) || 100,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                      Subscription Expiry Date
+                    </label>
+                    <input
+                      type="date"
+                      value={newLabForm.subscriptionExpiresAt}
+                      onChange={(e) =>
+                        setNewLabForm((p) => ({
+                          ...p,
+                          subscriptionExpiresAt: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
                 </div>
                 <div className="flex justify-end gap-2 pt-2">
                   <button

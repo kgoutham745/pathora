@@ -40,6 +40,7 @@ import {
   canUserEditLabCatalog,
   canUserVerifyReports,
 } from '@/lib/pathology/permissions';
+import { summarizeMonthlyReportCounts } from '@/lib/pathology/plans';
 import {
   loadLabReports,
   loadTestTemplates,
@@ -70,6 +71,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [thisMonthReportCount, setThisMonthReportCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
   const [mobileTab, setMobileTab] = useState<'entry' | 'preview'>('entry');
@@ -137,6 +139,11 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     })();
 
     void loadLabReports(lab.id).then((past) => {
+      const monthly = summarizeMonthlyReportCounts(
+        past.map((r) => r.registeredAt || r.createdAt)
+      );
+      setThisMonthReportCount(monthly.thisMonthCount);
+
       const merged = [...fromStorage];
       for (const rep of past.slice(0, 15)) {
         for (const item of rep.items) {
@@ -168,6 +175,12 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
   const isAccountActive = profile?.isActive ?? true;
   const pdfAllowed = canUserCreatePdf(profile, lab);
   const canEditCatalog = canUserEditLabCatalog(profile);
+  const monthlyLimit = lab?.monthlyReportLimit || 500;
+  const isCreatingNewDocument =
+    !persistedReport || persistedReport.status === 'verified';
+  const monthlyQuotaExceeded = Boolean(
+    lab && isCreatingNewDocument && thisMonthReportCount >= monthlyLimit
+  );
 
   const isDirty = useMemo(
     () => hasReportContentChanges(report, persistedReport),
@@ -361,6 +374,13 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       });
       return;
     }
+    if (monthlyQuotaExceeded && lab) {
+      setToast({
+        type: 'err',
+        text: `Monthly report quota reached (${thisMonthReportCount}/${monthlyLimit}) for your ${lab.subscriptionPlan} plan. Contact your admin to upgrade.`,
+      });
+      return;
+    }
     if (isVerifiedLocked && !isDirty) {
       setToast({
         type: 'err',
@@ -533,6 +553,17 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
   return (
     <div className="space-y-4">
+      {monthlyQuotaExceeded && lab && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 print:hidden">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>
+            Monthly report limit reached ({thisMonthReportCount}/{monthlyLimit})
+            for your {lab.subscriptionPlan} plan. Contact your administrator or
+            support team to upgrade before creating new reports.
+          </span>
+        </div>
+      )}
+
       {/* Top Action Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>

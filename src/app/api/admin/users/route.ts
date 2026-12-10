@@ -126,20 +126,19 @@ export async function POST(req: Request) {
     const admin = createAdminSupabaseClient();
 
     if (body.role !== 'super_admin') {
-      // Enforce lab max_users seat limit
+      // Enforce lab max_users seat limit across created lab accounts
       const [{ data: lab }, { count: currentUsers }] = await Promise.all([
         admin.from('labs').select('max_users').eq('id', body.labId).single(),
         admin
           .from('profiles')
           .select('id', { count: 'exact', head: true })
-          .eq('lab_id', body.labId)
-          .eq('is_active', true),
+          .eq('lab_id', body.labId),
       ]);
 
       if (lab && (currentUsers ?? 0) >= lab.max_users) {
         return NextResponse.json(
           {
-            error: `Lab user seat limit reached (${lab.max_users}). Increase max users in subscription settings first.`,
+            error: `Lab user seat limit reached (${lab.max_users} max accounts). Increase max users or upgrade plan tier first.`,
           },
           { status: 400 }
         );
