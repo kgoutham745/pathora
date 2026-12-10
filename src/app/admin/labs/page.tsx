@@ -6,6 +6,8 @@ import {
   Building2,
   CalendarClock,
   Plus,
+  RotateCcw,
+  Save,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -143,20 +145,38 @@ export default function AdminLabsPage() {
     }
   };
 
-  const handleUpdateSubscription = async (
+  const [savingSub, setSavingSub] = useState(false);
+
+  const handleSaveSubscription = async (
     lab: AdminLabItem,
-    patch: Partial<AdminLabItem>
+    patch: {
+      subscriptionPlan: SubscriptionPlan;
+      subscriptionStatus: SubscriptionStatus;
+      maxUsers: number;
+      monthlyReportLimit: number;
+      subscriptionExpiresAt: string | null;
+    }
   ) => {
     if (isDisabled) return;
+    setSavingSub(true);
     setMessage(null);
     try {
       if (!supabaseConfigured) {
         const updated = labs.map((l) =>
-          l.id === lab.id ? { ...l, ...patch } : l
+          l.id === lab.id
+            ? {
+                ...l,
+                ...patch,
+                isActiveSubscription: isSubscriptionActive(
+                  patch.subscriptionStatus,
+                  patch.subscriptionExpiresAt
+                ),
+              }
+            : l
         );
         localStorage.setItem('pathora_demo_labs', JSON.stringify(updated));
         setLabs(updated);
-        setMessage({ type: 'ok', text: 'Subscription updated.' });
+        setMessage({ type: 'ok', text: 'Subscription & quotas saved.' });
         return;
       }
 
@@ -165,26 +185,20 @@ export default function AdminLabsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: lab.id,
-          subscriptionPlan: patch.subscriptionPlan ?? lab.subscriptionPlan,
-          subscriptionStatus: patch.subscriptionStatus ?? lab.subscriptionStatus,
-          subscriptionExpiresAt:
-            patch.subscriptionExpiresAt !== undefined
-              ? patch.subscriptionExpiresAt
-              : lab.subscriptionExpiresAt,
-          maxUsers: patch.maxUsers ?? lab.maxUsers,
-          monthlyReportLimit:
-            patch.monthlyReportLimit ?? lab.monthlyReportLimit,
+          ...patch,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update subscription');
       await refreshLabs();
-      setMessage({ type: 'ok', text: 'Subscription updated.' });
+      setMessage({ type: 'ok', text: 'Subscription & quotas saved.' });
     } catch (err) {
       setMessage({
         type: 'err',
         text: err instanceof Error ? err.message : 'Update failed',
       });
+    } finally {
+      setSavingSub(false);
     }
   };
 
@@ -432,124 +446,14 @@ export default function AdminLabsPage() {
                       </div>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Plan Tier (auto-applies duration &amp; limits)
-                        </label>
-                        <select
-                          value={selectedLab.subscriptionPlan}
-                          onChange={(e) => {
-                            const nextPlan = e.target.value as SubscriptionPlan;
-                            const spec = PLAN_TIER_CONFIG[nextPlan];
-                            void handleUpdateSubscription(selectedLab, {
-                              subscriptionPlan: nextPlan,
-                              maxUsers: spec.defaultMaxUsers,
-                              monthlyReportLimit: spec.defaultMonthlyReportLimit,
-                              subscriptionExpiresAt:
-                                computePlanExpiryIso(nextPlan),
-                            });
-                          }}
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                        >
-                          <option value="trial">
-                            Trial ({PLAN_TIER_CONFIG.trial.durationLabel})
-                          </option>
-                          <option value="basic">
-                            Basic ({PLAN_TIER_CONFIG.basic.durationLabel})
-                          </option>
-                          <option value="pro">
-                            Pro ({PLAN_TIER_CONFIG.pro.durationLabel})
-                          </option>
-                          <option value="enterprise">
-                            Enterprise ({PLAN_TIER_CONFIG.enterprise.durationLabel})
-                          </option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Subscription Status
-                        </label>
-                        <select
-                          value={selectedLab.subscriptionStatus}
-                          onChange={(e) =>
-                            void handleUpdateSubscription(selectedLab, {
-                              subscriptionStatus: e.target
-                                .value as SubscriptionStatus,
-                            })
-                          }
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                        >
-                          <option value="trial">Trial</option>
-                          <option value="active">Active</option>
-                          <option value="past_due">Past Due</option>
-                          <option value="suspended">Suspended</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Max User Accounts
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={selectedLab.maxUsers}
-                          onChange={(e) =>
-                            void handleUpdateSubscription(selectedLab, {
-                              maxUsers: Number(e.target.value) || 1,
-                            })
-                          }
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Max Reports / Month
-                        </label>
-                        <input
-                          type="number"
-                          min={10}
-                          value={selectedLab.monthlyReportLimit}
-                          onChange={(e) =>
-                            void handleUpdateSubscription(selectedLab, {
-                              monthlyReportLimit: Number(e.target.value) || 100,
-                            })
-                          }
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Expiry Date (blank = no expiry)
-                        </label>
-                        <input
-                          type="date"
-                          value={
-                            selectedLab.subscriptionExpiresAt
-                              ? selectedLab.subscriptionExpiresAt.slice(0, 10)
-                              : ''
-                          }
-                          onChange={(e) =>
-                            void handleUpdateSubscription(selectedLab, {
-                              subscriptionExpiresAt: e.target.value
-                                ? new Date(e.target.value).toISOString()
-                                : null,
-                            })
-                          }
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                        />
-                      </div>
-                    </div>
-                    <p className="mt-3 text-xs text-slate-500">
-                      Current expiry:{' '}
-                      {selectedLab.subscriptionExpiresAt
-                        ? formatDateOnly(selectedLab.subscriptionExpiresAt)
-                        : 'Unlimited'}
-                    </p>
+                    <LabSubscriptionForm
+                      key={`${selectedLab.id}-${selectedLab.subscriptionPlan}-${selectedLab.subscriptionStatus}-${selectedLab.maxUsers}-${selectedLab.monthlyReportLimit}-${selectedLab.subscriptionExpiresAt ?? ''}`}
+                      lab={selectedLab}
+                      saving={savingSub}
+                      onSave={(patch) =>
+                        handleSaveSubscription(selectedLab, patch)
+                      }
+                    />
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
@@ -765,5 +669,193 @@ export default function AdminLabsPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+function LabSubscriptionForm({
+  lab,
+  saving,
+  onSave,
+}: {
+  lab: AdminLabItem;
+  saving: boolean;
+  onSave: (patch: {
+    subscriptionPlan: SubscriptionPlan;
+    subscriptionStatus: SubscriptionStatus;
+    maxUsers: number;
+    monthlyReportLimit: number;
+    subscriptionExpiresAt: string | null;
+  }) => Promise<void>;
+}) {
+  const origDate = lab.subscriptionExpiresAt
+    ? lab.subscriptionExpiresAt.slice(0, 10)
+    : '';
+
+  const [plan, setPlan] = useState<SubscriptionPlan>(lab.subscriptionPlan);
+  const [status, setStatus] = useState<SubscriptionStatus>(lab.subscriptionStatus);
+  const [maxUsersText, setMaxUsersText] = useState(String(lab.maxUsers));
+  const [monthlyLimitText, setMonthlyLimitText] = useState(
+    String(lab.monthlyReportLimit)
+  );
+  const [expiresDate, setExpiresDate] = useState(origDate);
+
+  const parsedMaxUsers = Math.max(1, Number(maxUsersText) || lab.maxUsers);
+  const parsedMonthlyLimit = Math.max(
+    10,
+    Number(monthlyLimitText) || lab.monthlyReportLimit
+  );
+
+  const isDirty =
+    plan !== lab.subscriptionPlan ||
+    status !== lab.subscriptionStatus ||
+    parsedMaxUsers !== lab.maxUsers ||
+    parsedMonthlyLimit !== lab.monthlyReportLimit ||
+    expiresDate !== origDate;
+
+  const handleReset = () => {
+    setPlan(lab.subscriptionPlan);
+    setStatus(lab.subscriptionStatus);
+    setMaxUsersText(String(lab.maxUsers));
+    setMonthlyLimitText(String(lab.monthlyReportLimit));
+    setExpiresDate(origDate);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void onSave({
+      subscriptionPlan: plan,
+      subscriptionStatus: status,
+      maxUsers: parsedMaxUsers,
+      monthlyReportLimit: parsedMonthlyLimit,
+      subscriptionExpiresAt: expiresDate
+        ? new Date(expiresDate).toISOString()
+        : null,
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            Plan Tier (auto-fills duration &amp; limits)
+          </label>
+          <select
+            value={plan}
+            onChange={(e) => {
+              const nextPlan = e.target.value as SubscriptionPlan;
+              const spec = PLAN_TIER_CONFIG[nextPlan];
+              setPlan(nextPlan);
+              setMaxUsersText(String(spec.defaultMaxUsers));
+              setMonthlyLimitText(String(spec.defaultMonthlyReportLimit));
+              setExpiresDate(computePlanExpiryIso(nextPlan).slice(0, 10));
+            }}
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="trial">
+              Trial ({PLAN_TIER_CONFIG.trial.durationLabel})
+            </option>
+            <option value="basic">
+              Basic ({PLAN_TIER_CONFIG.basic.durationLabel})
+            </option>
+            <option value="pro">
+              Pro ({PLAN_TIER_CONFIG.pro.durationLabel})
+            </option>
+            <option value="enterprise">
+              Enterprise ({PLAN_TIER_CONFIG.enterprise.durationLabel})
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            Subscription Status
+          </label>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as SubscriptionStatus)}
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="trial">Trial</option>
+            <option value="active">Active</option>
+            <option value="past_due">Past Due</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            Max User Accounts
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={500}
+            required
+            value={maxUsersText}
+            onChange={(e) => setMaxUsersText(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            Max Reports / Month
+          </label>
+          <input
+            type="number"
+            min={10}
+            max={100000}
+            required
+            value={monthlyLimitText}
+            onChange={(e) => setMonthlyLimitText(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            Expiry Date (blank = no expiry)
+          </label>
+          <input
+            type="date"
+            value={expiresDate}
+            onChange={(e) => setExpiresDate(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+        <p className="text-xs text-slate-500">
+          Saved expiry:{' '}
+          {lab.subscriptionExpiresAt
+            ? formatDateOnly(lab.subscriptionExpiresAt)
+            : 'Unlimited'}
+        </p>
+
+        <div className="flex items-center gap-2">
+          {isDirty && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleReset}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={saving || !isDirty}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </div>
+    </form>
   );
 }
