@@ -3,71 +3,35 @@
 import React from 'react';
 
 export function SampleLabLogo({
-  label = 'PATHORA',
   className = 'h-16 w-16',
 }: {
-  label?: string;
   className?: string;
 }) {
-  const shortLabel = (label || 'PATHORA').slice(0, 8).toUpperCase();
   return (
     <svg
-      viewBox="0 0 120 120"
+      viewBox="0 0 128 128"
+      fill="none"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="Diagnostic Lab Emblem"
+      aria-label="Pathora Default Lab Logo"
     >
-      {/* Outer navy ring */}
-      <circle
-        cx="60"
-        cy="54"
-        r="46"
-        fill="#ffffff"
-        stroke="#1e3a5f"
-        strokeWidth="2.5"
+      <rect width="128" height="128" rx="28" fill="#0f766e" />
+      <path
+        d="M44 30h40M52 30v26l-18 32a12 12 0 0 0 10.4 18h39.2A12 12 0 0 0 94 88L76 56V30"
+        stroke="#ffffff"
+        strokeWidth="8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      <circle
-        cx="60"
-        cy="54"
-        r="41"
-        fill="#ffffff"
-        stroke="#1e3a5f"
-        strokeWidth="1"
+      <path
+        d="M41 78h46"
+        stroke="#99f6e4"
+        strokeWidth="7"
+        strokeLinecap="round"
       />
-
-      {/* Crimson medical cross with horizontal scan accents */}
-      <rect x="49" y="20" width="22" height="58" fill="#dc2626" />
-      <rect x="26" y="43" width="68" height="20" fill="#dc2626" />
-      <line x1="26" y1="47" x2="94" y2="47" stroke="#ffffff" strokeWidth="1.3" />
-      <line x1="26" y1="53" x2="94" y2="53" stroke="#ffffff" strokeWidth="1.3" />
-      <line x1="26" y1="59" x2="94" y2="59" stroke="#ffffff" strokeWidth="1.3" />
-      <line x1="49" y1="26" x2="71" y2="26" stroke="#ffffff" strokeWidth="1.3" />
-      <line x1="49" y1="33" x2="71" y2="33" stroke="#ffffff" strokeWidth="1.3" />
-      <line x1="49" y1="68" x2="71" y2="68" stroke="#ffffff" strokeWidth="1.3" />
-
-      {/* Framed bottom banner */}
-      <rect
-        x="14"
-        y="76"
-        width="92"
-        height="22"
-        fill="#ffffff"
-        stroke="#1e3a5f"
-        strokeWidth="2.2"
-      />
-      <text
-        x="60"
-        y="91.5"
-        textAnchor="middle"
-        fontFamily="Arial, Helvetica, sans-serif"
-        fontWeight="bold"
-        fontSize="13.5"
-        letterSpacing="1.2"
-        fill="#1e3a5f"
-      >
-        {shortLabel}
-      </text>
+      <circle cx="58" cy="91" r="4" fill="#99f6e4" />
+      <circle cx="72" cy="87" r="3" fill="#ffffff" />
     </svg>
   );
 }

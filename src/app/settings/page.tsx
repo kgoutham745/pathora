@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { SampleLabLogo } from '@/components/reports/SampleLabLogo';
 import {
   DEFAULT_LAB_SETTINGS,
   DEFAULT_TEMPLATE_CONFIG,
@@ -260,7 +261,7 @@ export default function LabSettingsPage() {
                 />
               </div>
             </div>
-            {form.logoUrl && (
+            {form.logoUrl ? (
               <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -277,6 +278,14 @@ export default function LabSettingsPage() {
                 >
                   Remove logo
                 </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                <SampleLabLogo className="h-12 w-12 shrink-0" />
+                <p className="text-xs text-slate-600">
+                  Using default Pathora logo on reports. Upload an image above to
+                  replace it with your lab&apos;s logo.
+                </p>
               </div>
             )}
           </div>

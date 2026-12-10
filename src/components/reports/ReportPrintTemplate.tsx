@@ -149,10 +149,7 @@ export const ReportPrintTemplate = React.forwardRef<
                       className="h-14 w-14 rounded-lg bg-white object-contain p-0.5"
                     />
                   ) : (
-                    <SampleLabLogo
-                      label={settings.reportPrefix || 'PATHORA'}
-                      className="h-14 w-14 rounded-lg bg-white p-0.5"
-                    />
+                    <SampleLabLogo className="h-14 w-14 rounded-lg" />
                   )}
                   <div>
                     <h1 className="font-sans text-xl font-bold tracking-tight">
@@ -186,17 +183,14 @@ export const ReportPrintTemplate = React.forwardRef<
                     <img
                       src={logoSrc}
                       alt="Lab logo"
-                      className="h-[72px] w-[72px] object-contain"
+                      className="h-[64px] w-[64px] object-contain"
                     />
                   ) : (
-                    <SampleLabLogo
-                      label={settings.reportPrefix || 'PATHORA'}
-                      className="h-[72px] w-[72px]"
-                    />
+                    <SampleLabLogo className="h-[64px] w-[64px]" />
                   )}
                 </div>
 
-                <div className="text-right">
+                <div className="flex-1 text-right">
                   <h1
                     style={{
                       fontFamily: 'Arial, Helvetica, sans-serif',

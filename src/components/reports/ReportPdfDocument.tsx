@@ -6,7 +6,6 @@ import {
   Circle,
   Document,
   Image,
-  Line,
   Page,
   Path,
   Rect,
@@ -59,20 +58,23 @@ const styles = StyleSheet.create({
     objectFit: 'contain',
   },
   headerRight: {
-    textAlign: 'right',
-    maxWidth: '74%',
+    flex: 1,
+    paddingLeft: 16,
+    alignItems: 'flex-end',
   },
   labName: {
     fontFamily: 'Helvetica-Bold',
     fontSize: 22,
     color: '#000000',
     lineHeight: 1.1,
+    textAlign: 'right',
   },
   labContactLine: {
     fontFamily: 'Times-Roman',
     fontSize: 8,
     color: '#000000',
     marginTop: 1.5,
+    textAlign: 'right',
   },
   titleDividerWrap: {
     alignItems: 'center',
@@ -299,56 +301,29 @@ interface PdfBundleAssets {
   pathSigDataUrl: string;
 }
 
-function PdfSampleLabLogo({ label }: { label: string }) {
-  const shortLabel = (label || 'PATHORA').slice(0, 8).toUpperCase();
+function PdfPathoraLogo() {
   return (
-    <View style={{ width: 60, height: 60, alignItems: 'center' }}>
-      <Svg width={60} height={60} viewBox="0 0 120 120">
-        <Circle
-          cx="60"
-          cy="54"
-          r="46"
-          fill="#ffffff"
-          stroke="#1e3a5f"
-          strokeWidth="2.5"
+    <View style={{ width: 56, height: 56 }}>
+      <Svg width={56} height={56} viewBox="0 0 128 128">
+        <Rect x="0" y="0" width="128" height="128" rx="28" ry="28" fill="#0f766e" />
+        <Path
+          d="M44 30h40M52 30v26l-18 32a12 12 0 0 0 10.4 18h39.2A12 12 0 0 0 94 88L76 56V30"
+          stroke="#ffffff"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
         />
-        <Circle
-          cx="60"
-          cy="54"
-          r="41"
-          fill="#ffffff"
-          stroke="#1e3a5f"
-          strokeWidth="1"
+        <Path
+          d="M41 78h46"
+          stroke="#99f6e4"
+          strokeWidth="7"
+          strokeLinecap="round"
+          fill="none"
         />
-        <Rect x="49" y="20" width="22" height="58" fill="#dc2626" />
-        <Rect x="26" y="43" width="68" height="20" fill="#dc2626" />
-        <Line x1="26" y1="47" x2="94" y2="47" stroke="#ffffff" strokeWidth="1.3" />
-        <Line x1="26" y1="53" x2="94" y2="53" stroke="#ffffff" strokeWidth="1.3" />
-        <Line x1="26" y1="59" x2="94" y2="59" stroke="#ffffff" strokeWidth="1.3" />
-        <Line x1="49" y1="26" x2="71" y2="26" stroke="#ffffff" strokeWidth="1.3" />
-        <Line x1="49" y1="33" x2="71" y2="33" stroke="#ffffff" strokeWidth="1.3" />
-        <Line x1="49" y1="68" x2="71" y2="68" stroke="#ffffff" strokeWidth="1.3" />
-        <Rect
-          x="14"
-          y="76"
-          width="92"
-          height="22"
-          fill="#ffffff"
-          stroke="#1e3a5f"
-          strokeWidth="2.2"
-        />
+        <Circle cx="58" cy="91" r="4" fill="#99f6e4" />
+        <Circle cx="72" cy="87" r="3" fill="#ffffff" />
       </Svg>
-      <Text
-        style={{
-          marginTop: -18,
-          fontFamily: 'Helvetica-Bold',
-          fontSize: 6.5,
-          color: '#1e3a5f',
-          letterSpacing: 0.6,
-        }}
-      >
-        {shortLabel}
-      </Text>
     </View>
   );
 }
@@ -436,34 +411,40 @@ function PathoraPdfDocument({
                     {assets.logoDataUrl ? (
                       <Image src={assets.logoDataUrl} style={styles.logo} />
                     ) : (
-                      <PdfSampleLabLogo label={settings.reportPrefix || 'PATHORA'} />
+                      <PdfPathoraLogo />
                     )}
                     <View>
                       <Text
                         style={[
                           styles.labName,
-                          { color: '#ffffff', fontSize: 16 },
+                          { color: '#ffffff', fontSize: 16, textAlign: 'left' },
                         ]}
                       >
                         {lab?.name || 'Pathora Diagnostic Centre'}
                       </Text>
                       {lab?.tagline ? (
                         <Text
-                          style={[styles.labContactLine, { color: '#f8fafc' }]}
+                          style={[
+                            styles.labContactLine,
+                            { color: '#f8fafc', textAlign: 'left' },
+                          ]}
                         >
                           {lab.tagline}
                         </Text>
                       ) : null}
                       {lab?.address ? (
                         <Text
-                          style={[styles.labContactLine, { color: '#f1f5f9' }]}
+                          style={[
+                            styles.labContactLine,
+                            { color: '#f1f5f9', textAlign: 'left' },
+                          ]}
                         >
                           {lab.address}
                         </Text>
                       ) : null}
                     </View>
                   </View>
-                  <View style={{ textAlign: 'right' }}>
+                  <View style={{ alignItems: 'flex-end', maxWidth: '34%' }}>
                     {lab?.phone ? (
                       <Text
                         style={[styles.labContactLine, { color: '#ffffff' }]}
@@ -489,11 +470,11 @@ function PathoraPdfDocument({
                 </View>
               ) : (
                 <View style={styles.headerRow}>
-                  <View style={{ paddingLeft: 6 }}>
+                  <View style={{ paddingLeft: 4 }}>
                     {assets.logoDataUrl ? (
                       <Image src={assets.logoDataUrl} style={styles.logo} />
                     ) : (
-                      <PdfSampleLabLogo label={settings.reportPrefix || 'PATHORA'} />
+                      <PdfPathoraLogo />
                     )}
                   </View>
                   <View style={styles.headerRight}>
