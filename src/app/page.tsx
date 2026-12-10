@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import {
   ArrowRight,
-  CheckCircle2,
   FlaskConical,
   Printer,
   QrCode,
@@ -120,16 +119,6 @@ export default function HomePage() {
               </div>
             );
           })}
-        </div>
-
-        <div className="mt-12 rounded-2xl border border-teal-200 bg-teal-50/70 p-6 text-sm text-teal-900">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
-            <div>
-              <span className="font-semibold">Free-Tier Ready Deployment:</span>{' '}
-              Hosted on Vercel + Supabase PostgreSQL/Auth/Storage with 100% client-side PDF generation and IndexedDB offline caching.
-            </div>
-          </div>
         </div>
       </main>
     </div>
