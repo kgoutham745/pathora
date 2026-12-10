@@ -780,13 +780,97 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
               </button>
             </div>
 
+            {/* Search Bar & Department Filter */}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search CBC, LFT, Thyroid, Urine, Dengue, Iron..."
+                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-8 text-sm"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <select
+                value={selectedDept}
+                onChange={(e) => setSelectedDept(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              >
+                {departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Filtered Results (shown only while searching or filtering by department) */}
+            {(searchQuery.trim() || selectedDept !== 'All') && (
+              <div className="mt-3 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                {filteredTemplates.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-slate-500">
+                    No matching lab tests found.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {filteredTemplates.map((tpl) => {
+                      const added = report.items.some(
+                        (i) => i.templateId === tpl.id
+                      );
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => handleToggleTest(tpl)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors',
+                            added
+                              ? 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
+                          )}
+                        >
+                          {added ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Plus className="h-3.5 w-3.5" />
+                          )}
+                          <span>{tpl.code}</span>
+                          <span
+                            className={added ? 'text-teal-50' : 'text-slate-500'}
+                          >
+                            • {tpl.name}
+                          </span>
+                          {added && <X className="ml-0.5 h-3 w-3 opacity-80" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Recent Report Types Quick Picker */}
-            {recentTemplates.length > 0 && (
-              <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5">
-                <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <Clock className="h-3 w-3 text-teal-700" />
-                  Recent Report Types
-                </div>
+            <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5">
+              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <Clock className="h-3 w-3 text-teal-700" />
+                Recent Report Types
+              </div>
+              {recentTemplates.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Search above to add tests; recently used panels will appear here.
+                </p>
+              ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {recentTemplates.map((tpl) => {
                     const added = report.items.some(
@@ -823,61 +907,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                     );
                   })}
                 </div>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search CBC, LFT, Thyroid, Urine, Dengue, Iron..."
-                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
-                />
-              </div>
-              <select
-                value={selectedDept}
-                onChange={(e) => setSelectedDept(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              >
-                {departments.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mt-3 flex max-h-56 flex-wrap gap-2 overflow-y-auto">
-              {filteredTemplates.map((tpl) => {
-                const added = report.items.some((i) => i.templateId === tpl.id);
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => handleToggleTest(tpl)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors',
-                      added
-                        ? 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-500 hover:bg-white'
-                    )}
-                  >
-                    {added ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      <Plus className="h-3.5 w-3.5" />
-                    )}
-                    <span>{tpl.code}</span>
-                    <span className={added ? 'text-teal-50' : 'text-slate-500'}>
-                      • {tpl.name}
-                    </span>
-                    {added && <X className="ml-0.5 h-3 w-3 opacity-80" />}
-                  </button>
-                );
-              })}
+              )}
             </div>
           </div>
 
