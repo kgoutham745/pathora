@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useReactToPrint } from 'react-to-print';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Clock,
   Download,
   Eye,
   FileCheck2,
@@ -16,7 +18,7 @@ import {
   Save,
   Search,
   Share2,
-  Trash2,
+  X,
 } from 'lucide-react';
 import { useAppContext } from '@/components/providers/AppProvider';
 import {
@@ -26,18 +28,16 @@ import {
   ReportTestItem,
   TestTemplate,
 } from '@/types/pathology';
+import { recomputeCalculatedValues } from '@/lib/pathology/evaluator';
 import {
-  computeValueFlag,
-  isAbnormalFlag,
-  recomputeCalculatedValues,
-  resolveReferenceRange,
-} from '@/lib/pathology/evaluator';
-import {
+  loadLabReports,
   loadTestTemplates,
   saveReportOfflineFirst,
+  saveTemplateOfflineFirst,
 } from '@/lib/offline/sync';
 import { cn, generateReportNumber, isSubscriptionActive } from '@/lib/utils';
 import { ReportPrintTemplate } from './ReportPrintTemplate';
+import { TestItemCard } from './TestItemCard';
 
 interface ReportEditorProps {
   initialReport?: LabReport | null;
@@ -49,6 +49,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
   const printRef = useRef<HTMLDivElement>(null);
 
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
   const [mobileTab, setMobileTab] = useState<'entry' | 'preview'>('entry');
@@ -96,6 +97,47 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     void loadTestTemplates(lab?.id ?? null).then(setTemplates);
   }, [lab?.id]);
 
+  useEffect(() => {
+    if (!lab?.id) return;
+    const storageKey = `pathora_recent_tests_${lab.id}`;
+    const fromStorage: string[] = (() => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        return raw ? (JSON.parse(raw) as string[]) : [];
+      } catch {
+        return [];
+      }
+    })();
+
+    void loadLabReports(lab.id).then((past) => {
+      const merged = [...fromStorage];
+      for (const rep of past.slice(0, 15)) {
+        for (const item of rep.items) {
+          if (item.templateId && !merged.includes(item.templateId)) {
+            merged.push(item.templateId);
+          }
+        }
+      }
+      setRecentIds(merged.slice(0, 8));
+    });
+  }, [lab?.id]);
+
+  const recordRecentTemplateIds = (ids: string[]) => {
+    if (!lab?.id || ids.length === 0) return;
+    setRecentIds((prev) => {
+      const next = Array.from(new Set([...ids, ...prev])).slice(0, 8);
+      try {
+        localStorage.setItem(
+          `pathora_recent_tests_${lab.id}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
   const subscriptionOk =
     !lab || isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
 
@@ -117,14 +159,25 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     });
   }, [searchQuery, selectedDept, templates]);
 
+  const recentTemplates = useMemo(() => {
+    const byId = new Map(templates.map((t) => [t.id, t]));
+    return recentIds
+      .map((id) => byId.get(id))
+      .filter((t): t is TestTemplate => Boolean(t));
+  }, [recentIds, templates]);
+
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: `Pathora-${report.reportNumber}`,
   });
 
-  const handleAddTest = (tpl: TestTemplate) => {
-    if (report.items.some((i) => i.templateId === tpl.id)) {
-      setToast({ type: 'err', text: `${tpl.name} is already added to this report.` });
+  const handleToggleTest = (tpl: TestTemplate) => {
+    const existing = report.items.find((i) => i.templateId === tpl.id);
+    if (existing) {
+      setReport((prev) => ({
+        ...prev,
+        items: prev.items.filter((i) => i.templateId !== tpl.id),
+      }));
       return;
     }
 
@@ -141,12 +194,48 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       department: tpl.department,
       sampleType: tpl.sampleType,
       method: tpl.method,
-      parameters: tpl.parameters,
+      parameters: tpl.parameters.map((p) => ({
+        ...p,
+        referenceRanges: p.referenceRanges.map((r) => ({ ...r })),
+      })),
       values: recomputeCalculatedValues(tpl.parameters, defaultValues),
       notes: tpl.notesTemplate || '',
       sortOrder: report.items.length + 1,
     };
 
+    recordRecentTemplateIds([tpl.id]);
+    setReport((prev) => ({
+      ...prev,
+      items: [...prev.items, newItem],
+    }));
+  };
+
+  const handleAddBlankCustomTest = () => {
+    const paramId = crypto.randomUUID();
+    const newItem: ReportTestItem = {
+      id: crypto.randomUUID(),
+      templateId: `custom-${crypto.randomUUID()}`,
+      testName: 'Custom Pathology Test',
+      testCode: 'CUSTOM',
+      department: 'General',
+      sampleType: 'Serum / Whole Blood',
+      method: '',
+      parameters: [
+        {
+          id: paramId,
+          key: 'result_1',
+          name: 'Parameter 1',
+          inputType: 'numeric',
+          unit: '',
+          decimals: 2,
+          referenceRanges: [{ sex: 'all', displayText: '' }],
+          sortOrder: 1,
+        },
+      ],
+      values: {},
+      notes: '',
+      sortOrder: report.items.length + 1,
+    };
     setReport((prev) => ({
       ...prev,
       items: [...prev.items, newItem],
@@ -158,6 +247,49 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       ...prev,
       items: prev.items.filter((i) => i.id !== itemId),
     }));
+  };
+
+  const handleUpdateItem = (
+    itemId: string,
+    updater: (item: ReportTestItem) => ReportTestItem
+  ) => {
+    setReport((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => (item.id === itemId ? updater(item) : item)),
+    }));
+  };
+
+  const handleSaveItemAsLabTemplate = async (item: ReportTestItem) => {
+    if (!lab?.id) return;
+    const existing = templates.find((t) => t.id === item.templateId);
+    const isLabOwned = existing && existing.labId === lab.id;
+    const templateToSave: TestTemplate = {
+      id: isLabOwned ? existing.id : crypto.randomUUID(),
+      labId: lab.id,
+      sourceMasterId: existing
+        ? existing.labId === null
+          ? existing.id
+          : existing.sourceMasterId ?? null
+        : null,
+      department: item.department,
+      name: item.testName,
+      code: item.testCode,
+      sampleType: item.sampleType,
+      method: item.method,
+      price: existing?.price ?? 250,
+      notesTemplate: item.notes,
+      parameters: item.parameters,
+      isActive: true,
+    };
+
+    const saved = await saveTemplateOfflineFirst(templateToSave);
+    const refreshed = await loadTestTemplates(lab.id);
+    setTemplates(refreshed);
+    handleUpdateItem(item.id, (prev) => ({ ...prev, templateId: saved.id }));
+    setToast({
+      type: 'ok',
+      text: `Saved "${saved.name}" layout & ranges to your lab catalog.`,
+    });
   };
 
   const handleParamChange = (itemId: string, paramKey: string, value: string) => {
@@ -221,6 +353,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       };
 
       const saved = await saveReportOfflineFirst(payload);
+      recordRecentTemplateIds(saved.items.map((i) => i.templateId));
       setReport(saved);
       setToast({
         type: 'ok',
@@ -560,9 +693,69 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           {/* Test Picker */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-bold text-slate-900">
-              2. Select Lab Tests
-            </h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                2. Select Lab Tests{' '}
+                <span className="font-normal text-xs text-slate-500">
+                  (Click to select or deselect)
+                </span>
+              </h2>
+              <button
+                type="button"
+                onClick={handleAddBlankCustomTest}
+                className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Blank Custom Test
+              </button>
+            </div>
+
+            {/* Recent Report Types Quick Picker */}
+            {recentTemplates.length > 0 && (
+              <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <Clock className="h-3 w-3 text-teal-700" />
+                  Recent Report Types
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {recentTemplates.map((tpl) => {
+                    const added = report.items.some(
+                      (i) => i.templateId === tpl.id
+                    );
+                    return (
+                      <button
+                        key={`recent-${tpl.id}`}
+                        type="button"
+                        onClick={() => handleToggleTest(tpl)}
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
+                          added
+                            ? 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
+                        )}
+                      >
+                        {added ? (
+                          <Check className="h-3 w-3" />
+                        ) : (
+                          <Plus className="h-3 w-3 text-teal-700" />
+                        )}
+                        <span>{tpl.code}</span>
+                        <span
+                          className={cn(
+                            'max-w-[140px] truncate',
+                            added ? 'text-teal-50' : 'text-slate-500'
+                          )}
+                        >
+                          {tpl.name}
+                        </span>
+                        {added && <X className="ml-0.5 h-3 w-3 opacity-80" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -570,7 +763,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search CBC, LFT, Thyroid, Urine, Widal..."
+                  placeholder="Search CBC, LFT, Thyroid, Urine, Dengue, Iron..."
                   className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
                 />
               </div>
@@ -587,24 +780,31 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
               </select>
             </div>
 
-            <div className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
+            <div className="mt-3 flex max-h-56 flex-wrap gap-2 overflow-y-auto">
               {filteredTemplates.map((tpl) => {
                 const added = report.items.some((i) => i.templateId === tpl.id);
                 return (
                   <button
                     key={tpl.id}
                     type="button"
-                    onClick={() => handleAddTest(tpl)}
+                    onClick={() => handleToggleTest(tpl)}
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors',
                       added
-                        ? 'border-teal-600 bg-teal-50 text-teal-800'
+                        ? 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-500 hover:bg-white'
                     )}
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    {added ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" />
+                    )}
                     <span>{tpl.code}</span>
-                    <span className="text-slate-500">• {tpl.name}</span>
+                    <span className={added ? 'text-teal-50' : 'text-slate-500'}>
+                      • {tpl.name}
+                    </span>
+                    {added && <X className="ml-0.5 h-3 w-3 opacity-80" />}
                   </button>
                 );
               })}
@@ -620,184 +820,20 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
               </div>
             ) : (
               report.items.map((item) => (
-                <div
+                <TestItemCard
                   key={item.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-                >
-                  <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
-                    <div>
-                      <div className="text-sm font-bold text-slate-900">
-                        {item.testName}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {item.department} • {item.sampleType}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveTest(item.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                      title="Remove test"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-3">
-                    {item.parameters.map((param) => {
-                      if (param.inputType === 'section_header') {
-                        return (
-                          <div
-                            key={param.id}
-                            className="border-b border-slate-100 pt-2 text-xs font-bold uppercase tracking-wide text-teal-800"
-                          >
-                            {param.name}
-                          </div>
-                        );
-                      }
-
-                      const currentVal = item.values[param.key] ?? '';
-                      const refRule = resolveReferenceRange(
-                        param.referenceRanges,
-                        report.patientSex,
-                        report.patientAge,
-                        report.ageUnit
-                      );
-                      const flag = computeValueFlag(
-                        param,
-                        currentVal,
-                        report.patientSex,
-                        report.patientAge,
-                        report.ageUnit
-                      );
-                      const abnormal = isAbnormalFlag(flag);
-
-                      return (
-                        <div
-                          key={param.id}
-                          className="grid gap-1.5 sm:grid-cols-12 sm:items-center"
-                        >
-                          <div className="sm:col-span-5">
-                            <div className="text-xs font-semibold text-slate-800">
-                              {param.name}
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                              Ref: {refRule?.displayText || '-'}{' '}
-                              {param.unit ? `(${param.unit})` : ''}
-                            </div>
-                          </div>
-
-                          <div className="sm:col-span-5">
-                            {param.inputType === 'calculated' ? (
-                              <input
-                                type="text"
-                                readOnly
-                                value={currentVal}
-                                placeholder="Auto-calculated"
-                                className={cn(
-                                  'w-full rounded-lg border bg-slate-100 px-3 py-1.5 text-sm font-semibold',
-                                  abnormal
-                                    ? 'border-rose-300 text-rose-700'
-                                    : 'border-slate-200 text-slate-700'
-                                )}
-                              />
-                            ) : param.inputType === 'select' ? (
-                              <select
-                                value={currentVal}
-                                onChange={(e) =>
-                                  handleParamChange(
-                                    item.id,
-                                    param.key,
-                                    e.target.value
-                                  )
-                                }
-                                className={cn(
-                                  'w-full rounded-lg border px-2.5 py-1.5 text-sm',
-                                  abnormal
-                                    ? 'border-rose-300 bg-rose-50 font-semibold text-rose-800'
-                                    : 'border-slate-300 bg-white'
-                                )}
-                              >
-                                <option value="">Select...</option>
-                                {(param.options ?? []).map((opt) => (
-                                  <option key={opt} value={opt}>
-                                    {opt}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : param.inputType === 'rich_text' ? (
-                              <textarea
-                                rows={3}
-                                value={currentVal}
-                                placeholder={param.placeholder}
-                                onChange={(e) =>
-                                  handleParamChange(
-                                    item.id,
-                                    param.key,
-                                    e.target.value
-                                  )
-                                }
-                                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                              />
-                            ) : (
-                              <input
-                                type="text"
-                                inputMode={
-                                  param.inputType === 'numeric'
-                                    ? 'decimal'
-                                    : 'text'
-                                }
-                                value={currentVal}
-                                placeholder={param.placeholder || 'Enter value'}
-                                onChange={(e) =>
-                                  handleParamChange(
-                                    item.id,
-                                    param.key,
-                                    e.target.value
-                                  )
-                                }
-                                className={cn(
-                                  'w-full rounded-lg border px-3 py-1.5 text-sm',
-                                  abnormal
-                                    ? 'border-rose-400 bg-rose-50 font-bold text-rose-800'
-                                    : 'border-slate-300'
-                                )}
-                              />
-                            )}
-                          </div>
-
-                          <div className="flex items-center justify-end sm:col-span-2">
-                            {flag !== 'none' && flag !== 'normal' && (
-                              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-800">
-                                {flag.replace('_', ' ')}
-                              </span>
-                            )}
-                            {flag === 'normal' && (
-                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                Normal
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    <div className="pt-2">
-                      <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                        Test Notes / Interpretation (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={item.notes}
-                        onChange={(e) =>
-                          handleNotesChange(item.id, e.target.value)
-                        }
-                        placeholder="Optional comment shown below this test..."
-                        className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
+                  item={item}
+                  patientSex={report.patientSex}
+                  patientAge={report.patientAge}
+                  ageUnit={report.ageUnit}
+                  onRemoveTest={handleRemoveTest}
+                  onValueChange={handleParamChange}
+                  onNotesChange={handleNotesChange}
+                  onUpdateItem={handleUpdateItem}
+                  onSaveAsLabTemplate={
+                    lab?.id ? handleSaveItemAsLabTemplate : undefined
+                  }
+                />
               ))
             )}
           </div>

@@ -82,4 +82,25 @@ describe('pathology formula & reference range engine', () => {
     expect(result.globulin).toBe('3.00');
     expect(result.ag_ratio).toBe('1.40');
   });
+
+  it('computes derived formulas and flags on newly added Iron, ACR, and Dengue panels', () => {
+    const iron = MASTER_TEST_TEMPLATES.find((t) => t.code === 'IRON')!;
+    const ironRes = recomputeCalculatedValues(iron.parameters, {
+      serum_iron: '90',
+      tibc: '300',
+    });
+    expect(ironRes.tsat).toBe('30.0');
+
+    const acr = MASTER_TEST_TEMPLATES.find((t) => t.code === 'ACR')!;
+    const acrRes = recomputeCalculatedValues(acr.parameters, {
+      urine_microalbumin: '45',
+      urine_creatinine: '100',
+    });
+    expect(acrRes.acr_ratio).toBe('45.0');
+
+    const dengue = MASTER_TEST_TEMPLATES.find((t) => t.code === 'DENGUE')!;
+    const ns1 = dengue.parameters.find((p) => p.key === 'dengue_ns1')!;
+    expect(computeValueFlag(ns1, 'Positive', 'female', 28, 'years')).toBe('abnormal');
+    expect(computeValueFlag(ns1, 'Negative', 'female', 28, 'years')).toBe('normal');
+  });
 });
