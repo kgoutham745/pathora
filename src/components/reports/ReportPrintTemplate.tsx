@@ -544,13 +544,38 @@ export const ReportPrintTemplate = React.forwardRef<
           <div className="min-w-[160px] space-y-2">
             {settings.showTechnicianSignature && (
               <div>
-                {techSigSrc && (
+                {techSigSrc ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={techSigSrc}
                     alt="Technician signature"
                     className="mb-1 h-9 object-contain"
                   />
+                ) : (
+                  <div className="mb-1 inline-flex flex-col items-start">
+                    <div
+                      style={{
+                        fontFamily:
+                          '"Segoe Script", "Brush Script MT", "Apple Chancery", Georgia, "Times New Roman", serif',
+                      }}
+                      className="-rotate-1 text-[13.5pt] italic leading-tight text-slate-900"
+                    >
+                      {settings.technicianName?.trim() || 'Lab Technician'}
+                    </div>
+                    <svg
+                      viewBox="0 0 96 6"
+                      className="h-1.5 w-24"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M1 4.5 Q 44 0.8 94 3.5"
+                        stroke="#0f172a"
+                        strokeWidth="1.1"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
                 )}
                 <div className="text-[9pt] font-bold uppercase">
                   {settings.technicianName || 'Lab Technician'}
@@ -574,13 +599,40 @@ export const ReportPrintTemplate = React.forwardRef<
           <div className="min-w-[180px] text-left">
             {settings.showPathologistSignature && (
               <div className="inline-flex flex-col items-start">
-                {pathSigSrc && (
+                {pathSigSrc ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={pathSigSrc}
                     alt="Pathologist signature"
                     className="mb-1 h-10 object-contain"
                   />
+                ) : (
+                  <div className="mb-1 inline-flex flex-col items-start">
+                    <div
+                      style={{
+                        fontFamily:
+                          '"Segoe Script", "Brush Script MT", "Apple Chancery", Georgia, "Times New Roman", serif',
+                      }}
+                      className="-rotate-1 text-[14.5pt] italic leading-tight text-slate-900"
+                    >
+                      {report.verifiedByName?.trim() ||
+                        settings.pathologistName?.trim() ||
+                        'Pathologist'}
+                    </div>
+                    <svg
+                      viewBox="0 0 110 6"
+                      className="h-1.5 w-28"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M1 4.5 Q 50 0.8 108 3.5"
+                        stroke="#0f172a"
+                        strokeWidth="1.15"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
                 )}
                 <div className="text-[9.5pt] font-bold uppercase">
                   {report.verifiedByName ||

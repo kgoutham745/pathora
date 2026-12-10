@@ -276,6 +276,15 @@ const styles = StyleSheet.create({
     objectFit: 'contain',
     marginBottom: 2,
   },
+  defaultSigWrap: {
+    marginBottom: 3,
+  },
+  defaultSigText: {
+    fontFamily: 'Times-Italic',
+    fontSize: 13.5,
+    color: '#0f172a',
+    lineHeight: 1.05,
+  },
   sigName: {
     fontFamily: 'Times-Bold',
     fontSize: 9.2,
@@ -816,7 +825,22 @@ function PathoraPdfDocument({
                         src={assets.techSigDataUrl}
                         style={styles.sigImage}
                       />
-                    ) : null}
+                    ) : (
+                      <View style={styles.defaultSigWrap}>
+                        <Text style={styles.defaultSigText}>
+                          {settings.technicianName?.trim() || 'Lab Technician'}
+                        </Text>
+                        <Svg width={82} height={6} viewBox="0 0 96 6">
+                          <Path
+                            d="M1 4.5 Q 44 0.8 94 3.5"
+                            stroke="#0f172a"
+                            strokeWidth="1.1"
+                            strokeLinecap="round"
+                            fill="none"
+                          />
+                        </Svg>
+                      </View>
+                    )}
                     <Text style={styles.sigName}>
                       {(
                         settings.technicianName || 'Lab Technician'
@@ -848,7 +872,24 @@ function PathoraPdfDocument({
                         src={assets.pathSigDataUrl}
                         style={styles.sigImage}
                       />
-                    ) : null}
+                    ) : (
+                      <View style={styles.defaultSigWrap}>
+                        <Text style={styles.defaultSigText}>
+                          {report.verifiedByName?.trim() ||
+                            settings.pathologistName?.trim() ||
+                            'Pathologist'}
+                        </Text>
+                        <Svg width={94} height={6} viewBox="0 0 110 6">
+                          <Path
+                            d="M1 4.5 Q 50 0.8 108 3.5"
+                            stroke="#0f172a"
+                            strokeWidth="1.15"
+                            strokeLinecap="round"
+                            fill="none"
+                          />
+                        </Svg>
+                      </View>
+                    )}
                     <Text style={styles.sigName}>
                       {(
                         report.verifiedByName ||
