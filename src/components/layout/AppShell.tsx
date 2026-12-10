@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Users,
   Wifi,
   WifiOff,
@@ -73,7 +74,12 @@ export function AppShell({
     isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
 
   const navItems = isSuperAdmin
-    ? [{ href: '/admin', label: 'Labs & Plans', icon: Building2 }]
+    ? [
+        { href: '/admin', label: 'Overview', icon: Activity },
+        { href: '/admin/labs', label: 'Labs & Plans', icon: Building2 },
+        { href: '/admin/users', label: 'Lab Users', icon: Users },
+        { href: '/admin/admins', label: 'App Admins', icon: ShieldCheck },
+      ]
     : [
         { href: '/dashboard', label: 'Overview', icon: Activity },
         { href: '/reports/new', label: 'New Report', icon: FilePlus2 },
