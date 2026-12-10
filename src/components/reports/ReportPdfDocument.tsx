@@ -28,177 +28,252 @@ import { formatDateTime } from '@/lib/utils';
 
 const styles = StyleSheet.create({
   page: {
-    fontFamily: 'Helvetica',
+    fontFamily: 'Times-Roman',
     fontSize: 9.5,
     color: '#0f172a',
     backgroundColor: '#ffffff',
     flexDirection: 'column',
     justifyContent: 'space-between',
   },
-  header: {
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingBottom: 6,
+  },
+  modernHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderBottomWidth: 1.5,
-    paddingBottom: 8,
-    marginBottom: 10,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    maxWidth: '65%',
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 8,
   },
   logo: {
-    width: 42,
-    height: 42,
+    width: 48,
+    height: 48,
     objectFit: 'contain',
-  },
-  labName: {
-    fontSize: 15,
-    fontFamily: 'Helvetica-Bold',
-  },
-  subText: {
-    fontSize: 8,
-    color: '#475569',
-    marginTop: 1,
   },
   headerRight: {
     textAlign: 'right',
-    fontSize: 8,
-    color: '#475569',
+    maxWidth: '72%',
   },
-  patientBox: {
+  labName: {
+    fontFamily: 'Helvetica-Bold',
+    fontSize: 17,
+    color: '#0f172a',
+  },
+  labContactLine: {
+    fontFamily: 'Times-Roman',
+    fontSize: 8.5,
+    color: '#1e293b',
+    marginTop: 1.5,
+  },
+  titleDividerWrap: {
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  titleRule: {
+    width: '100%',
+    borderBottomWidth: 1.25,
+    borderColor: '#1e293b',
+    marginBottom: -9,
+  },
+  titleBadge: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    paddingVertical: 2.5,
+    paddingHorizontal: 18,
+    fontFamily: 'Times-Bold',
+    fontSize: 9.5,
+    letterSpacing: 0.8,
+  },
+  patientSection: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 4,
-    padding: 8,
-    marginBottom: 12,
-    backgroundColor: '#f8fafc',
+    alignItems: 'flex-start',
+    borderBottomWidth: 1.25,
+    borderColor: '#0f172a',
+    paddingBottom: 8,
+    marginBottom: 10,
+  },
+  patientColsWrap: {
+    flexDirection: 'row',
+    flex: 1,
+    gap: 10,
   },
   patientCol: {
-    width: '48%',
-    gap: 2,
+    width: '49%',
+    gap: 3,
   },
-  patientColRight: {
-    width: '48%',
-    alignItems: 'flex-end',
-    gap: 2,
-  },
-  metaLine: {
-    fontSize: 8.5,
-  },
-  metaLabel: {
-    color: '#64748b',
-    fontFamily: 'Helvetica-Bold',
-  },
-  deptTitle: {
-    textAlign: 'center',
-    fontSize: 10,
-    fontFamily: 'Helvetica-Bold',
-    borderBottomWidth: 1,
-    paddingBottom: 3,
-    marginBottom: 6,
-    marginTop: 4,
-  },
-  testHeadingRow: {
+  metaRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    marginBottom: 3,
-    marginTop: 6,
+    fontSize: 8.8,
+  },
+  metaLabelLeft: {
+    width: 58,
+    color: '#334155',
+  },
+  metaLabelMid: {
+    width: 74,
+    color: '#334155',
+  },
+  metaColon: {
+    width: 8,
+    color: '#334155',
+  },
+  metaValBold: {
+    flex: 1,
+    fontFamily: 'Times-Bold',
+  },
+  metaVal: {
+    flex: 1,
+    fontFamily: 'Times-Roman',
+  },
+  qrImg: {
+    width: 52,
+    height: 52,
+    borderWidth: 0.75,
+    borderColor: '#cbd5e1',
+    padding: 1.5,
+    marginLeft: 6,
+  },
+  deptLabel: {
+    fontFamily: 'Times-Bold',
+    fontSize: 8.5,
+    color: '#334155',
+    marginBottom: 4,
+    letterSpacing: 0.8,
+  },
+  testTitleWrap: {
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: 6,
   },
   testTitle: {
-    fontSize: 10,
-    fontFamily: 'Helvetica-Bold',
+    fontFamily: 'Times-Bold',
+    fontSize: 10.5,
+    borderBottomWidth: 1,
+    borderColor: '#0f172a',
+    paddingBottom: 1.5,
   },
-  testSample: {
-    fontSize: 7.5,
-    color: '#64748b',
+  testMethod: {
+    fontFamily: 'Times-Italic',
+    fontSize: 8.5,
+    color: '#475569',
+    marginTop: 2,
   },
   tableHeader: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#94a3b8',
-    backgroundColor: '#f1f5f9',
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    fontSize: 8,
-    fontFamily: 'Helvetica-Bold',
-    color: '#475569',
+    paddingBottom: 4,
+    marginBottom: 2,
+    fontFamily: 'Times-Bold',
+    fontSize: 8.8,
+  },
+  colTest: { width: '44%', paddingRight: 6 },
+  colResult: { width: '26%', paddingHorizontal: 4 },
+  colRef: { width: '30%', paddingLeft: 4 },
+  colHeaderText: {
+    textDecoration: 'underline',
   },
   tableRow: {
     flexDirection: 'row',
-    borderBottomWidth: 0.5,
-    borderColor: '#e2e8f0',
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    fontSize: 9,
+    paddingVertical: 3.5,
+    fontSize: 9.3,
   },
-  colParam: { width: '40%' },
-  colVal: { width: '20%' },
-  colUnit: { width: '15%', color: '#64748b' },
-  colRef: { width: '25%', textAlign: 'right', color: '#475569' },
+  sectionHeaderRow: {
+    paddingTop: 6,
+    paddingBottom: 2,
+    fontFamily: 'Times-Bold',
+    fontSize: 9.3,
+    textDecoration: 'underline',
+  },
+  paramName: {
+    fontFamily: 'Times-Bold',
+    color: '#0f172a',
+  },
+  resultWrap: {
+    flexDirection: 'row',
+  },
+  resultColon: {
+    width: 10,
+    color: '#334155',
+  },
   abnormalVal: {
-    fontFamily: 'Helvetica-Bold',
+    fontFamily: 'Times-Bold',
     color: '#be123c',
   },
   normalVal: {
-    fontFamily: 'Helvetica-Bold',
+    fontFamily: 'Times-Bold',
     color: '#0f172a',
   },
   narrativeBox: {
-    borderWidth: 0.75,
+    borderTopWidth: 0.75,
+    borderBottomWidth: 0.75,
     borderColor: '#cbd5e1',
-    borderRadius: 4,
-    padding: 8,
-    marginTop: 3,
+    paddingVertical: 6,
     gap: 4,
   },
-  footer: {
-    borderTopWidth: 1,
-    borderColor: '#cbd5e1',
-    paddingTop: 8,
+  commentsWrap: {
+    marginTop: 6,
+    fontSize: 8.8,
+    lineHeight: 1.4,
+  },
+  commentsTitle: {
+    fontFamily: 'Times-Bold',
+    textDecoration: 'underline',
+    marginBottom: 2,
+  },
+  endOfReport: {
+    textAlign: 'center',
+    fontSize: 8.5,
+    color: '#64748b',
     marginTop: 14,
+    letterSpacing: 1.2,
+  },
+  footer: {
+    paddingTop: 10,
+    marginTop: 12,
   },
   sigRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
+    paddingBottom: 8,
   },
-  sigBlock: {
-    width: '32%',
+  sigBlockLeft: {
+    width: '45%',
   },
   sigBlockRight: {
-    width: '32%',
+    width: '45%',
     alignItems: 'flex-end',
   },
   sigImage: {
-    height: 28,
-    width: 90,
+    height: 30,
+    width: 96,
     objectFit: 'contain',
-    marginBottom: 2,
+    marginBottom: 3,
   },
-  sigLine: {
-    borderTopWidth: 0.75,
-    borderColor: '#94a3b8',
-    paddingTop: 2,
-    fontSize: 8.5,
-    fontFamily: 'Helvetica-Bold',
+  sigName: {
+    fontFamily: 'Times-Bold',
+    fontSize: 9.2,
+    color: '#0f172a',
   },
-  qrImg: {
-    width: 48,
-    height: 48,
+  sigQual: {
+    fontFamily: 'Times-Bold',
+    fontSize: 8.2,
+    color: '#334155',
   },
   footerBottom: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 6,
-    fontSize: 7.5,
-    color: '#64748b',
+    borderTopWidth: 0.75,
+    borderColor: '#cbd5e1',
+    paddingTop: 4,
+    fontSize: 8,
+    color: '#334155',
   },
 });
 
@@ -223,6 +298,8 @@ function PathoraPdfDocument({
   const settings = lab?.settings ?? DEFAULT_LAB_SETTINGS;
   const tpl = lab?.templateConfig ?? DEFAULT_TEMPLATE_CONFIG;
   const accent = tpl.accentColor || '#0f766e';
+  const isModern = tpl.preset === 'modern';
+  const isCompact = tpl.preset === 'compact';
 
   const departments: Array<{ department: string; items: LabReport['items'] }> = [];
   for (const item of report.items) {
@@ -230,6 +307,10 @@ function PathoraPdfDocument({
     if (existing) existing.items.push(item);
     else departments.push({ department: item.department, items: [item] });
   }
+
+  const uniqueSampleTypes = Array.from(
+    new Set(report.items.map((i) => i.sampleType).filter(Boolean))
+  ).join(', ');
 
   const paddingTop = mmToPt(
     report.useLetterhead ? tpl.marginTopMm : tpl.prePrintedTopOffsetMm
@@ -249,80 +330,204 @@ function PathoraPdfDocument({
             paddingBottom,
             paddingLeft: mmToPt(tpl.marginLeftMm),
             paddingRight: mmToPt(tpl.marginRightMm),
+            fontFamily: isModern ? 'Helvetica' : 'Times-Roman',
           },
         ]}
       >
         <View>
           {report.useLetterhead && (
-            <View style={[styles.header, { borderBottomColor: accent }]}>
-              <View style={styles.headerLeft}>
-                {assets.logoDataUrl ? (
-                  <Image src={assets.logoDataUrl} style={styles.logo} />
-                ) : null}
-                <View>
-                  <Text style={[styles.labName, { color: accent }]}>
-                    {lab?.name || 'Pathology Laboratory'}
-                  </Text>
-                  {lab?.tagline ? (
-                    <Text style={styles.subText}>{lab.tagline}</Text>
-                  ) : null}
-                  {lab?.address ? (
-                    <Text style={styles.subText}>{lab.address}</Text>
-                  ) : null}
+            <View>
+              {isModern ? (
+                <View style={[styles.modernHeader, { backgroundColor: accent }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '65%' }}>
+                    {assets.logoDataUrl ? (
+                      <Image src={assets.logoDataUrl} style={styles.logo} />
+                    ) : null}
+                    <View>
+                      <Text style={[styles.labName, { color: '#ffffff', fontSize: 15 }]}>
+                        {lab?.name || 'Pathology Laboratory'}
+                      </Text>
+                      {lab?.tagline ? (
+                        <Text style={[styles.labContactLine, { color: '#f8fafc' }]}>
+                          {lab.tagline}
+                        </Text>
+                      ) : null}
+                      {lab?.address ? (
+                        <Text style={[styles.labContactLine, { color: '#f1f5f9' }]}>
+                          {lab.address}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                  <View style={{ textAlign: 'right' }}>
+                    {lab?.phone ? (
+                      <Text style={[styles.labContactLine, { color: '#ffffff' }]}>
+                        Helpline: {lab.phone}
+                      </Text>
+                    ) : null}
+                    {lab?.email ? (
+                      <Text style={[styles.labContactLine, { color: '#ffffff' }]}>
+                        {lab.email}
+                      </Text>
+                    ) : null}
+                    {lab?.registrationNo ? (
+                      <Text style={[styles.labContactLine, { color: '#ffffff' }]}>
+                        Reg: {lab.registrationNo}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
-              </View>
-              <View style={styles.headerRight}>
-                {lab?.phone ? <Text>Ph: {lab.phone}</Text> : null}
-                {lab?.email ? <Text>{lab.email}</Text> : null}
-                {lab?.registrationNo ? (
-                  <Text>Reg: {lab.registrationNo}</Text>
-                ) : null}
+              ) : (
+                <View style={styles.headerRow}>
+                  <View>
+                    {assets.logoDataUrl ? (
+                      <Image src={assets.logoDataUrl} style={styles.logo} />
+                    ) : null}
+                  </View>
+                  <View style={styles.headerRight}>
+                    <Text style={styles.labName}>
+                      {lab?.name || 'Pathology Laboratory'}
+                    </Text>
+                    {lab?.address ? (
+                      <Text style={styles.labContactLine}>{lab.address}</Text>
+                    ) : null}
+                    {lab?.phone ? (
+                      <Text style={styles.labContactLine}>
+                        Helpline : {lab.phone}
+                      </Text>
+                    ) : null}
+                    {lab?.email ? (
+                      <Text style={styles.labContactLine}>
+                        Email : {lab.email}
+                      </Text>
+                    ) : null}
+                    {lab?.registrationNo ? (
+                      <Text style={styles.labContactLine}>
+                        Reg. No : {lab.registrationNo}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              )}
+
+              <View style={styles.titleDividerWrap}>
+                <View
+                  style={[
+                    styles.titleRule,
+                    isModern ? { borderColor: accent } : {},
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.titleBadge,
+                    isModern ? { borderColor: accent, color: accent } : {},
+                  ]}
+                >
+                  LABORATORY TEST REPORT
+                </Text>
               </View>
             </View>
           )}
 
-          {/* Patient Metadata */}
-          <View style={styles.patientBox}>
-            <View style={styles.patientCol}>
-              <Text style={styles.metaLine}>
-                <Text style={styles.metaLabel}>Patient: </Text>
-                {report.patientName.toUpperCase()}
-              </Text>
-              <Text style={styles.metaLine}>
-                <Text style={styles.metaLabel}>Age / Sex: </Text>
-                {report.patientAge} {report.ageUnit} / {report.patientSex}
-              </Text>
-              <Text style={styles.metaLine}>
-                <Text style={styles.metaLabel}>Referred By: </Text>
-                {report.referredBy || 'Self'}
-              </Text>
+          {/* Patient Metadata + Top-Right QR */}
+          <View style={styles.patientSection}>
+            <View style={styles.patientColsWrap}>
+              <View style={styles.patientCol}>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelLeft}>Regn Date</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaVal}>
+                    {formatDateTime(report.createdAt)}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelLeft}>Name</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaValBold}>
+                    {report.patientName.toUpperCase()}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelLeft}>Regn No</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaValBold}>{report.reportNumber}</Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelLeft}>Ref By</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaVal}>
+                    {(report.referredBy || 'SELF').toUpperCase()}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelLeft}>Sample Type</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaVal}>{uniqueSampleTypes || '-'}</Text>
+                </View>
+              </View>
+
+              <View style={styles.patientCol}>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelMid}>Sample Collection</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaVal}>
+                    {formatDateTime(report.sampleCollectedAt)}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelMid}>Reported Date</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaVal}>
+                    {formatDateTime(report.reportedAt)}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelMid}>Age / Sex</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaValBold}>
+                    {report.patientAge} {report.ageUnit} / {report.patientSex}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelMid}>Regn Centre</Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaVal}>
+                    {lab?.tagline || lab?.name || '-'}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabelMid}>
+                    {report.patientPhone ? 'Contact' : 'Status'}
+                  </Text>
+                  <Text style={styles.metaColon}>:</Text>
+                  <Text style={styles.metaVal}>
+                    {(report.patientPhone || report.status).toUpperCase()}
+                  </Text>
+                </View>
+              </View>
             </View>
-            <View style={styles.patientColRight}>
-              <Text style={styles.metaLine}>
-                <Text style={styles.metaLabel}>Report ID: </Text>
-                {report.reportNumber}
-              </Text>
-              <Text style={styles.metaLine}>
-                <Text style={styles.metaLabel}>Collected: </Text>
-                {formatDateTime(report.sampleCollectedAt)}
-              </Text>
-              <Text style={styles.metaLine}>
-                <Text style={styles.metaLabel}>Reported: </Text>
-                {formatDateTime(report.reportedAt)}
-              </Text>
-            </View>
+
+            {settings.showQrCode && assets.qrDataUrl ? (
+              <Image src={assets.qrDataUrl} style={styles.qrImg} />
+            ) : null}
           </View>
 
-          {departments.map((dept) => (
-            <View key={dept.department} style={{ marginBottom: 8 }}>
-              <Text
-                style={[
-                  styles.deptTitle,
-                  { borderBottomColor: accent, color: accent },
-                ]}
-              >
-                DEPARTMENT OF {dept.department.toUpperCase()}
-              </Text>
+          {departments.map((dept, deptIdx) => (
+            <View
+              key={dept.department}
+              break={tpl.departmentPageBreaks && deptIdx > 0}
+              style={{ marginBottom: 8 }}
+            >
+              {departments.length > 1 ? (
+                <Text
+                  style={[
+                    styles.deptLabel,
+                    isModern ? { color: accent } : {},
+                  ]}
+                >
+                  DEPARTMENT OF {dept.department.toUpperCase()}
+                </Text>
+              ) : null}
 
               {dept.items.map((item) => {
                 const isNarrativeOnly = item.parameters.every(
@@ -330,13 +535,21 @@ function PathoraPdfDocument({
                 );
 
                 return (
-                  <View key={item.id} wrap={false} style={{ marginBottom: 6 }}>
-                    <View style={styles.testHeadingRow}>
-                      <Text style={styles.testTitle}>{item.testName}</Text>
-                      <Text style={styles.testSample}>
-                        {item.sampleType}
-                        {item.method ? ` • ${item.method}` : ''}
+                  <View key={item.id} wrap={false} style={{ marginBottom: 10 }}>
+                    <View style={styles.testTitleWrap}>
+                      <Text
+                        style={[
+                          styles.testTitle,
+                          isModern ? { color: accent, borderColor: accent } : {},
+                        ]}
+                      >
+                        {item.testName.toUpperCase()}
                       </Text>
+                      {item.method ? (
+                        <Text style={styles.testMethod}>
+                          Method : {item.method}
+                        </Text>
+                      ) : null}
                     </View>
 
                     {isNarrativeOnly ? (
@@ -346,10 +559,15 @@ function PathoraPdfDocument({
                           if (!val.trim()) return null;
                           return (
                             <View key={param.id}>
-                              <Text style={{ fontFamily: 'Helvetica-Bold', fontSize: 8.5 }}>
-                                {param.name}
+                              <Text
+                                style={{
+                                  fontFamily: 'Times-Bold',
+                                  fontSize: 9,
+                                }}
+                              >
+                                {param.name} :
                               </Text>
-                              <Text style={{ fontSize: 8.5 }}>{val}</Text>
+                              <Text style={{ fontSize: 9 }}>{val}</Text>
                             </View>
                           );
                         })}
@@ -357,34 +575,41 @@ function PathoraPdfDocument({
                     ) : (
                       <View>
                         <View style={styles.tableHeader}>
-                          <Text style={styles.colParam}>PARAMETER</Text>
-                          <Text style={styles.colVal}>RESULT</Text>
-                          <Text style={styles.colUnit}>UNIT</Text>
-                          <Text style={styles.colRef}>REF. INTERVAL</Text>
+                          <Text style={[styles.colTest, styles.colHeaderText]}>
+                            TEST NAME
+                          </Text>
+                          <Text style={[styles.colResult, styles.colHeaderText]}>
+                            RESULT
+                          </Text>
+                          <Text style={[styles.colRef, styles.colHeaderText]}>
+                            BIOLOGICAL REFERENCE INTERVAL
+                          </Text>
                         </View>
+
                         {item.parameters.map((param) => {
                           if (param.inputType === 'section_header') {
                             return (
                               <View
                                 key={param.id}
-                                style={[
-                                  styles.tableRow,
-                                  { backgroundColor: '#f8fafc' },
-                                ]}
+                                style={styles.sectionHeaderRow}
                               >
-                                <Text
-                                  style={{
-                                    fontFamily: 'Helvetica-Bold',
-                                    fontSize: 8.5,
-                                  }}
-                                >
-                                  {param.name}
-                                </Text>
+                                <Text>{param.name.toUpperCase()}</Text>
                               </View>
                             );
                           }
 
                           const rawVal = item.values[param.key] ?? '';
+                          if (param.inputType === 'rich_text' && rawVal.trim()) {
+                            return (
+                              <View key={param.id} style={{ paddingVertical: 4 }}>
+                                <Text style={{ fontFamily: 'Times-Bold', fontSize: 9 }}>
+                                  {param.name} :
+                                </Text>
+                                <Text style={{ fontSize: 9 }}>{rawVal}</Text>
+                              </View>
+                            );
+                          }
+
                           const refRule = resolveReferenceRange(
                             param.referenceRanges,
                             report.patientSex,
@@ -400,29 +625,49 @@ function PathoraPdfDocument({
                           );
                           const abnormal = isAbnormalFlag(flag);
 
+                          const refDisplay = refRule?.displayText
+                            ? `${refRule.displayText}${
+                                param.unit &&
+                                !refRule.displayText.includes(param.unit)
+                                  ? ` ${param.unit}`
+                                  : ''
+                              }`
+                            : '-';
+
                           return (
-                            <View key={param.id} style={styles.tableRow}>
-                              <Text style={styles.colParam}>{param.name}</Text>
-                              <Text
-                                style={[
-                                  styles.colVal,
-                                  abnormal ? styles.abnormalVal : styles.normalVal,
-                                ]}
-                              >
-                                {rawVal || '-'}
-                                {flag === 'high' ? ' (H)' : ''}
-                                {flag === 'low' ? ' (L)' : ''}
-                                {flag === 'critical_high' ||
-                                flag === 'critical_low'
-                                  ? ' (!)'
-                                  : ''}
+                            <View
+                              key={param.id}
+                              style={[
+                                styles.tableRow,
+                                isCompact ? { paddingVertical: 2 } : {},
+                              ]}
+                            >
+                              <Text style={[styles.colTest, styles.paramName]}>
+                                {param.name}
                               </Text>
-                              <Text style={styles.colUnit}>
-                                {param.unit || ''}
-                              </Text>
-                              <Text style={styles.colRef}>
-                                {refRule?.displayText || '-'}
-                              </Text>
+                              <View style={[styles.colResult, styles.resultWrap]}>
+                                <Text style={styles.resultColon}>:</Text>
+                                <Text
+                                  style={
+                                    abnormal
+                                      ? styles.abnormalVal
+                                      : styles.normalVal
+                                  }
+                                >
+                                  {rawVal || '-'}
+                                  {rawVal && param.unit
+                                    ? ` ${param.unit}`
+                                    : ''}
+                                  {flag === 'high' ? ' (H)' : ''}
+                                  {flag === 'low' ? ' (L)' : ''}
+                                  {flag === 'critical_high' ||
+                                  flag === 'critical_low'
+                                    ? ' (CRITICAL)'
+                                    : ''}
+                                  {flag === 'abnormal' ? ' *' : ''}
+                                </Text>
+                              </View>
+                              <Text style={styles.colRef}>{refDisplay}</Text>
                             </View>
                           );
                         })}
@@ -430,78 +675,86 @@ function PathoraPdfDocument({
                     )}
 
                     {item.notes?.trim() ? (
-                      <Text
-                        style={{
-                          marginTop: 3,
-                          fontSize: 8,
-                          color: '#475569',
-                        }}
-                      >
-                        Note: {item.notes}
-                      </Text>
+                      <View style={styles.commentsWrap}>
+                        <Text style={styles.commentsTitle}>
+                          Comments / Interpretation :
+                        </Text>
+                        <Text>{item.notes}</Text>
+                      </View>
                     ) : null}
                   </View>
                 );
               })}
             </View>
           ))}
+
+          <Text style={styles.endOfReport}>*** End of Report ***</Text>
         </View>
 
         <View style={styles.footer} wrap={false}>
           <View style={styles.sigRow}>
-            <View style={styles.sigBlock}>
+            <View style={styles.sigBlockLeft}>
               {settings.showTechnicianSignature ? (
-                <View>
+                <View style={{ marginBottom: 4 }}>
                   {assets.techSigDataUrl ? (
                     <Image src={assets.techSigDataUrl} style={styles.sigImage} />
                   ) : null}
-                  <Text style={styles.sigLine}>
-                    {settings.technicianName || 'Lab Technician'}
+                  <Text style={styles.sigName}>
+                    {(settings.technicianName || 'Lab Technician').toUpperCase()}
                   </Text>
-                  <Text style={{ fontSize: 7.5, color: '#64748b' }}>
-                    {settings.technicianQualification || 'Lab Technologist'}
+                  <Text style={styles.sigQual}>
+                    {(
+                      settings.technicianQualification || 'Lab Technologist'
+                    ).toUpperCase()}
                   </Text>
                 </View>
               ) : null}
-            </View>
-
-            <View style={{ alignItems: 'center' }}>
-              {settings.showQrCode && assets.qrDataUrl ? (
-                <>
-                  <Image src={assets.qrDataUrl} style={styles.qrImg} />
-                  <Text style={{ fontSize: 7, color: '#64748b', marginTop: 2 }}>
-                    Scan to Verify
-                  </Text>
-                </>
+              {lab?.registrationNo ? (
+                <Text style={{ fontSize: 8, color: '#475569' }}>
+                  {lab.registrationNo}
+                </Text>
               ) : null}
             </View>
 
             <View style={styles.sigBlockRight}>
               {settings.showPathologistSignature ? (
-                <View style={{ alignItems: 'flex-end', width: '100%' }}>
+                <View style={{ alignItems: 'flex-end' }}>
                   {assets.pathSigDataUrl ? (
                     <Image src={assets.pathSigDataUrl} style={styles.sigImage} />
                   ) : null}
-                  <Text style={[styles.sigLine, { textAlign: 'right', width: '100%' }]}>
-                    {report.verifiedByName ||
+                  <Text style={styles.sigName}>
+                    {(
+                      report.verifiedByName ||
                       settings.pathologistName ||
-                      'Pathologist'}
+                      'Pathologist'
+                    ).toUpperCase()}
                   </Text>
-                  <Text style={{ fontSize: 7.5, color: '#64748b' }}>
-                    {settings.pathologistQualification || 'Consultant Pathologist'}
+                  <Text style={styles.sigQual}>
+                    {(
+                      settings.pathologistQualification ||
+                      'Consultant Pathologist'
+                    ).toUpperCase()}
                   </Text>
                 </View>
               ) : null}
             </View>
           </View>
 
-          <View style={styles.footerBottom}>
-            <Text>{settings.footerNote}</Text>
+          <View style={styles.footerBottom} fixed>
+            <Text>
+              Released Date :{' '}
+              {formatDateTime(report.verifiedAt || report.reportedAt)}
+            </Text>
+            <Text
+              render={({ pageNumber, totalPages }) =>
+                `Page ${pageNumber} of ${totalPages}`
+              }
+            />
             {settings.showElectronicStamp && report.status === 'verified' ? (
-              <Text style={{ color: '#047857' }}>
-                Verified • {formatDateTime(report.verifiedAt)}
-              </Text>
-            ) : null}
+              <Text style={{ color: '#047857' }}>Electronically Verified</Text>
+            ) : (
+              <Text>{settings.footerNote}</Text>
+            )}
           </View>
         </View>
       </Page>
