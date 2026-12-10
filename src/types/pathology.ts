@@ -42,6 +42,7 @@ export interface TestParameter {
   name: string;
   inputType: ParameterInputType;
   unit?: string;
+  method?: string;
   formula?: string;
   decimals?: number;
   options?: string[];

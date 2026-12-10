@@ -38,6 +38,21 @@ export function formatDateOnly(iso: string | null | undefined): string {
   });
 }
 
+/**
+ * Formats timestamp in clinical diagnostic style: "DD/MM/YYYY   HH:mm"
+ */
+export function formatReportDateTime(iso: string | null | undefined): string {
+  if (!iso) return '-';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '-';
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const yyyy = dt.getFullYear();
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const min = String(dt.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy}   ${hh}:${min}`;
+}
+
 export function isSubscriptionActive(
   status: string,
   expiresAt: string | null | undefined
