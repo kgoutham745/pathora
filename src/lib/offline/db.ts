@@ -64,6 +64,10 @@ export class PathoraOfflineDB extends Dexie {
       offlineAccounts: 'email, userId, updatedAt',
       outbox: '++id, entityId, type, createdAt',
     });
+    this.on('versionchange', () => {
+      this.close();
+      dbInstance = null;
+    });
   }
 }
 

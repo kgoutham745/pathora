@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getOfflineDB } from './db';
 import {
   enqueueOutbox,
@@ -104,5 +104,47 @@ describe('offline IndexedDB cache & sync queue', () => {
         patientName: 'Modified Name',
       })
     ).rejects.toThrow(/verified reports are locked/i);
+  });
+
+  it('saves and verifies a draft report cleanly when offline', async () => {
+    const originalNav = globalThis.navigator;
+    vi.stubGlobal('navigator', { onLine: false });
+    try {
+      const draft: LabReport = {
+        id: 'rep-offline-verify-1',
+        labId: 'lab-1',
+        reportNumber: 'PATH-20261211-1010',
+        verificationToken: 'token-offline-1',
+        patientName: 'Meera Iyer',
+        patientAge: 41,
+        ageUnit: 'years',
+        patientSex: 'female',
+        patientPhone: '',
+        referredBy: 'Self',
+        sampleCollectedAt: new Date().toISOString(),
+        reportedAt: new Date().toISOString(),
+        status: 'draft',
+        useLetterhead: true,
+        items: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const savedDraft = await saveReportOfflineFirst(draft);
+      expect(savedDraft.syncState).toBe('pending');
+      expect(savedDraft.status).toBe('draft');
+
+      const verifiedOffline = await saveReportOfflineFirst({
+        ...savedDraft,
+        status: 'verified',
+        verifiedAt: new Date().toISOString(),
+        verifiedByName: 'Dr. Test',
+      });
+      expect(verifiedOffline.status).toBe('verified');
+      expect(verifiedOffline.syncState).toBe('pending');
+      expect(await getPendingOutboxCount()).toBe(1);
+    } finally {
+      vi.stubGlobal('navigator', originalNav);
+    }
   });
 });

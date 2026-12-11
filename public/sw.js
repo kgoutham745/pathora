@@ -1,7 +1,6 @@
-const CACHE_NAME = 'pathora-shell-v2';
+const CACHE_NAME = 'pathora-shell-v4';
 const STATIC_URLS = [
   '/',
-  '/login',
   '/dashboard',
   '/reports',
   '/reports/new',
@@ -76,6 +75,10 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const exact = await caches.match(request);
           if (exact) return exact;
+          if (url.pathname === '/login') {
+            const rootShell = await caches.match('/');
+            if (rootShell) return rootShell;
+          }
           if (url.pathname === '/reports/new') {
             const newShell = await caches.match('/reports/new', { ignoreSearch: true });
             if (newShell) return newShell;

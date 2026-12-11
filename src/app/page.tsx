@@ -1,6 +1,8 @@
 'use client';
 
+import React, { Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
@@ -14,14 +16,16 @@ import {
 import { useAppContext } from '@/components/providers/AppProvider';
 import { SignInCard } from '@/components/auth/SignInCard';
 
-export default function HomePage() {
+function HomeContent() {
   const { profile, lab, loading } = useAppContext();
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get('next');
 
   const workspaceHref = profile
     ? profile.role === 'super_admin'
       ? '/admin'
       : '/dashboard'
-    : '/login';
+    : '/';
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-teal-50/70 via-white to-slate-50">
@@ -123,7 +127,7 @@ export default function HomePage() {
                 </Link>
               </div>
             ) : (
-              <SignInCard />
+              <SignInCard nextPath={nextParam} />
             )}
           </div>
         </div>
@@ -182,5 +186,31 @@ export default function HomePage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 px-4 py-12">
+          <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-7">
+              <div className="h-6 w-48 animate-pulse rounded-full bg-slate-200" />
+              <div className="h-12 w-full animate-pulse rounded-xl bg-slate-200" />
+              <div className="h-24 w-full animate-pulse rounded-xl bg-slate-100" />
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm lg:col-span-5">
+              <div className="h-6 w-40 animate-pulse rounded-lg bg-slate-200" />
+              <div className="mt-4 h-10 w-full animate-pulse rounded-xl bg-slate-100" />
+              <div className="mt-3 h-10 w-full animate-pulse rounded-xl bg-slate-100" />
+              <div className="mt-4 h-10 w-full animate-pulse rounded-xl bg-slate-200" />
+            </div>
+          </div>
+        </div>
+      }
+    >
+      <HomeContent />
+    </Suspense>
   );
 }

@@ -78,7 +78,7 @@ export function AppShell({
   useEffect(() => {
     if (loading) return;
     if (!profile) {
-      router.replace('/login');
+      router.replace('/');
       return;
     }
     if (requireRole === 'super_admin' && profile.role !== 'super_admin') {
@@ -134,7 +134,7 @@ export function AppShell({
     setLoggingOut(true);
     try {
       await signOut();
-      router.push('/login');
+      router.push('/');
     } catch {
       setLoggingOut(false);
     }

@@ -271,7 +271,7 @@ export function SignInCard({ nextPath, compactHeader = false }: SignInCardProps)
       const supabase = createClient();
       const { error: resetErr } = await withTimeout(
         supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/login`,
+          redirectTo: `${window.location.origin}/`,
         }),
         12000,
         'Password reset request timed out. Please try again.'
