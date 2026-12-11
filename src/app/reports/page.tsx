@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CalendarDays,
@@ -14,7 +14,6 @@ import {
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
 import { ListRowsSkeleton } from '@/components/ui/Skeleton';
-import { loadLabReports } from '@/lib/offline/sync';
 import { LabReport } from '@/types/pathology';
 import { cn, formatDateOnly, formatDateTime } from '@/lib/utils';
 
@@ -83,23 +82,13 @@ function getSearchableDateStrings(rep: LabReport): string {
 }
 
 export default function ReportHistoryPage() {
-  const { lab, isOnline } = useAppContext();
-  const [reports, setReports] = useState<LabReport[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { reports, workspaceReady, isOnline } = useAppContext();
+  const loading = !workspaceReady && reports.length === 0;
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [expandedGroups, setExpandedGroups] = useState<
     Record<string, boolean>
   >({});
-
-  useEffect(() => {
-    if (!lab?.id) return;
-    setLoading(true);
-    void loadLabReports(lab.id).then((list) => {
-      setReports(list);
-      setLoading(false);
-    });
-  }, [lab?.id]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

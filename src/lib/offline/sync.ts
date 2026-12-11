@@ -85,41 +85,53 @@ export async function saveCachedLabContext(
   }
 }
 
-export async function loadTestTemplates(labId: string | null): Promise<TestTemplate[]> {
+export async function readLocalTestTemplates(
+  labId: string | null
+): Promise<TestTemplate[]> {
   const db = getOfflineDB();
-
-  if (
-    isSupabaseConfigured() &&
-    typeof navigator !== 'undefined' &&
-    navigator.onLine
-  ) {
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('test_templates')
-        .select('*')
-        .eq('is_active', true)
-        .order('department', { ascending: true })
-        .order('name', { ascending: true });
-
-      if (!error && data && data.length > 0) {
-        const mapped = data.map((r) => mapTemplateRow(r as Record<string, unknown>));
-        // Merge bundled master templates with DB rows (lab overrides take priority)
-        const merged = mergeTemplates(MASTER_TEST_TEMPLATES, mapped, labId);
-        await db.testTemplates.bulkPut(merged);
-        return merged;
-      }
-    } catch {
-      // Fall back to IndexedDB cache
-    }
-  }
-
   const cached = await db.testTemplates.toArray();
   if (cached.length > 0) {
     return mergeTemplates(MASTER_TEST_TEMPLATES, cached, labId);
   }
   await db.testTemplates.bulkPut(MASTER_TEST_TEMPLATES);
   return MASTER_TEST_TEMPLATES;
+}
+
+export async function syncRemoteTestTemplates(
+  labId: string | null
+): Promise<TestTemplate[] | null> {
+  if (
+    !isSupabaseConfigured() ||
+    (typeof navigator !== 'undefined' && !navigator.onLine)
+  ) {
+    return null;
+  }
+  try {
+    const db = getOfflineDB();
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('test_templates')
+      .select('*')
+      .eq('is_active', true)
+      .order('department', { ascending: true })
+      .order('name', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      const mapped = data.map((r) => mapTemplateRow(r as Record<string, unknown>));
+      const merged = mergeTemplates(MASTER_TEST_TEMPLATES, mapped, labId);
+      await db.testTemplates.bulkPut(merged);
+      return merged;
+    }
+  } catch {
+    // Keep cached templates
+  }
+  return null;
+}
+
+export async function loadTestTemplates(labId: string | null): Promise<TestTemplate[]> {
+  const remote = await syncRemoteTestTemplates(labId);
+  if (remote) return remote;
+  return readLocalTestTemplates(labId);
 }
 
 export function mergeTemplates(
@@ -174,52 +186,65 @@ export async function saveTemplateOfflineFirst(
   return withTimestamp;
 }
 
-export async function loadLabReports(labId: string): Promise<LabReport[]> {
+export async function readLocalLabReports(labId: string): Promise<LabReport[]> {
   const db = getOfflineDB();
   const localReports = await db.reports
     .where('labId')
     .equals(labId)
     .toArray();
-
-  if (
-    isSupabaseConfigured() &&
-    typeof navigator !== 'undefined' &&
-    navigator.onLine
-  ) {
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('reports')
-        .select('*')
-        .eq('lab_id', labId)
-        .order('created_at', { ascending: false })
-        .limit(300);
-
-      if (!error && data) {
-        const remote = data.map((r) => mapReportRow(r as Record<string, unknown>));
-        const pendingIds = new Set(
-          localReports
-            .filter((r) => r.syncState === 'pending')
-            .map((r) => r.id)
-        );
-        const toStore = remote.filter((r) => !pendingIds.has(r.id));
-        if (toStore.length > 0) {
-          await db.reports.bulkPut(toStore);
-        }
-        const combined = await db.reports.where('labId').equals(labId).toArray();
-        return combined.sort(
-          (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-      }
-    } catch {
-      // Offline fallback below
-    }
-  }
-
   return localReports.sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
+}
+
+export async function syncRemoteLabReports(
+  labId: string
+): Promise<LabReport[] | null> {
+  if (
+    !isSupabaseConfigured() ||
+    (typeof navigator !== 'undefined' && !navigator.onLine)
+  ) {
+    return null;
+  }
+
+  try {
+    const db = getOfflineDB();
+    const localReports = await db.reports
+      .where('labId')
+      .equals(labId)
+      .toArray();
+
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('reports')
+      .select('*')
+      .eq('lab_id', labId)
+      .order('created_at', { ascending: false })
+      .limit(300);
+
+    if (!error && data) {
+      const remote = data.map((r) => mapReportRow(r as Record<string, unknown>));
+      const pendingIds = new Set(
+        localReports
+          .filter((r) => r.syncState === 'pending')
+          .map((r) => r.id)
+      );
+      const toStore = remote.filter((r) => !pendingIds.has(r.id));
+      if (toStore.length > 0) {
+        await db.reports.bulkPut(toStore);
+      }
+      return readLocalLabReports(labId);
+    }
+  } catch {
+    // Offline fallback handled cleanly
+  }
+  return null;
+}
+
+export async function loadLabReports(labId: string): Promise<LabReport[]> {
+  const remote = await syncRemoteLabReports(labId);
+  if (remote) return remote;
+  return readLocalLabReports(labId);
 }
 
 export async function getReportByIdOfflineFirst(

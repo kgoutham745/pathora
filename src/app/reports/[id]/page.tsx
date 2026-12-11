@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
+import { useAppContext } from '@/components/providers/AppProvider';
 import { ReportEditor } from '@/components/reports/ReportEditor';
 import { ReportEditorSkeleton } from '@/components/ui/Skeleton';
 import { getReportByIdOfflineFirst } from '@/lib/offline/sync';
@@ -14,27 +15,37 @@ function ReportDetailContent() {
   const initialTab =
     searchParams.get('view') === 'preview' ? 'preview' : undefined;
 
-  const [report, setReport] = useState<LabReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { reports } = useAppContext();
+  const memoryMatch = params?.id
+    ? reports.find((r) => r.id === params.id) ?? null
+    : null;
+
+  const [fetchedReport, setFetchedReport] = useState<LabReport | null>(null);
+  const [loading, setLoading] = useState(!memoryMatch);
 
   useEffect(() => {
-    if (!params?.id) return;
+    if (!params?.id || memoryMatch) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     void getReportByIdOfflineFirst(params.id).then((r) => {
       if (!active) return;
-      setReport(r);
+      setFetchedReport(r);
       setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [params?.id]);
+  }, [memoryMatch, params?.id]);
 
-  if (loading) {
+  const activeReport = memoryMatch ?? fetchedReport;
+
+  if (loading && !activeReport) {
     return <ReportEditorSkeleton />;
   }
 
-  if (!report) {
+  if (!activeReport) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
         Report not found locally or on server.
@@ -44,8 +55,8 @@ function ReportDetailContent() {
 
   return (
     <ReportEditor
-      key={`${report.id}-${initialTab ?? 'auto'}`}
-      initialReport={report}
+      key={`${activeReport.id}-${initialTab ?? 'auto'}`}
+      initialReport={activeReport}
       initialTab={initialTab}
     />
   );

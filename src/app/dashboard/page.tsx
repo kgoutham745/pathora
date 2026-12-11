@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -16,36 +16,14 @@ import {
   CardsGridSkeleton,
   ListRowsSkeleton,
 } from '@/components/ui/Skeleton';
-import { loadLabReports, loadTestTemplates } from '@/lib/offline/sync';
 import { computeDashboardMetrics } from '@/lib/pathology/dashboard-metrics';
-import { LabReport } from '@/types/pathology';
 import { cn, formatDateTime, isSubscriptionActive } from '@/lib/utils';
 
 export default function LabDashboardPage() {
-  const { lab, profile, isOnline } = useAppContext();
-  const [reports, setReports] = useState<LabReport[]>([]);
-  const [templateCount, setTemplateCount] = useState(0);
-  const [dataLoading, setDataLoading] = useState(true);
-
-  useEffect(() => {
-    if (!lab?.id) {
-      setDataLoading(false);
-      return;
-    }
-    let active = true;
-    setDataLoading(true);
-    void Promise.all([loadLabReports(lab.id), loadTestTemplates(lab.id)]).then(
-      ([reps, tpls]) => {
-        if (!active) return;
-        setReports(reps);
-        setTemplateCount(tpls.length);
-        setDataLoading(false);
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [lab?.id]);
+  const { lab, profile, reports, templates, workspaceReady, isOnline } =
+    useAppContext();
+  const templateCount = templates.length;
+  const dataLoading = !workspaceReady && reports.length === 0;
 
   const metrics = useMemo(() => computeDashboardMetrics(reports), [reports]);
   const monthlyLimit = lab?.monthlyReportLimit || 500;

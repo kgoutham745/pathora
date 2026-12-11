@@ -44,8 +44,6 @@ import {
 } from '@/lib/pathology/permissions';
 import { summarizeMonthlyReportCounts } from '@/lib/pathology/plans';
 import {
-  loadLabReports,
-  loadTestTemplates,
   saveReportOfflineFirst,
   saveTemplateOfflineFirst,
 } from '@/lib/offline/sync';
@@ -69,13 +67,20 @@ interface ReportEditorProps {
 }
 
 export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
-  const { lab, profile, isOnline, refreshPendingCount } = useAppContext();
+  const {
+    lab,
+    profile,
+    reports,
+    templates,
+    isOnline,
+    refreshPendingCount,
+    upsertReportLocal,
+    upsertTemplateLocal,
+  } = useAppContext();
   const router = useRouter();
   const printRef = useRef<HTMLDivElement>(null);
 
-  const [templates, setTemplates] = useState<TestTemplate[]>([]);
-  const [recentIds, setRecentIds] = useState<string[]>([]);
-  const [thisMonthReportCount, setThisMonthReportCount] = useState(0);
+  const [manualRecentIds, setManualRecentIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
   const [mobileTab, setMobileTab] = useState<'entry' | 'preview'>(
@@ -131,43 +136,37 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
     }
   }, [lab?.id]);
 
-  useEffect(() => {
-    void loadTestTemplates(lab?.id ?? null).then(setTemplates);
-  }, [lab?.id]);
+  const thisMonthReportCount = useMemo(() => {
+    return summarizeMonthlyReportCounts(
+      reports.map((r) => r.registeredAt || r.createdAt)
+    ).thisMonthCount;
+  }, [reports]);
 
-  useEffect(() => {
-    if (!lab?.id) return;
-    const storageKey = `pathora_recent_tests_${lab.id}`;
+  const recentIds = useMemo(() => {
     const fromStorage: string[] = (() => {
+      if (!lab?.id || typeof window === 'undefined') return [];
       try {
-        const raw = localStorage.getItem(storageKey);
+        const raw = localStorage.getItem(`pathora_recent_tests_${lab.id}`);
         return raw ? (JSON.parse(raw) as string[]) : [];
       } catch {
         return [];
       }
     })();
 
-    void loadLabReports(lab.id).then((past) => {
-      const monthly = summarizeMonthlyReportCounts(
-        past.map((r) => r.registeredAt || r.createdAt)
-      );
-      setThisMonthReportCount(monthly.thisMonthCount);
-
-      const merged = [...fromStorage];
-      for (const rep of past.slice(0, 15)) {
-        for (const item of rep.items) {
-          if (item.templateId && !merged.includes(item.templateId)) {
-            merged.push(item.templateId);
-          }
+    const merged = [...manualRecentIds, ...fromStorage];
+    for (const rep of reports.slice(0, 15)) {
+      for (const item of rep.items) {
+        if (item.templateId && !merged.includes(item.templateId)) {
+          merged.push(item.templateId);
         }
       }
-      setRecentIds(merged.slice(0, 8));
-    });
-  }, [lab?.id]);
+    }
+    return Array.from(new Set(merged)).slice(0, 8);
+  }, [lab?.id, manualRecentIds, reports]);
 
   const recordRecentTemplateIds = (ids: string[]) => {
     if (!lab?.id || ids.length === 0) return;
-    setRecentIds((prev) => {
+    setManualRecentIds((prev) => {
       const next = Array.from(new Set([...ids, ...prev])).slice(0, 8);
       try {
         localStorage.setItem(
@@ -343,8 +342,7 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
     };
 
     const saved = await saveTemplateOfflineFirst(templateToSave);
-    const refreshed = await loadTestTemplates(lab.id);
-    setTemplates(refreshed);
+    upsertTemplateLocal(saved);
     handleUpdateItem(item.id, (prev) => ({ ...prev, templateId: saved.id }));
     setToast({
       type: 'ok',
@@ -419,6 +417,7 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
       });
 
       const saved = await saveReportOfflineFirst(payload);
+      upsertReportLocal(saved);
       await refreshPendingCount();
       recordRecentTemplateIds(saved.items.map((i) => i.templateId));
       setReport(saved);

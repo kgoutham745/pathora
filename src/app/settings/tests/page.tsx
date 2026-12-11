@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -17,10 +17,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
 import { CardsGridSkeleton } from '@/components/ui/Skeleton';
 import { canUserEditLabCatalog } from '@/lib/pathology/permissions';
-import {
-  loadTestTemplates,
-  saveTemplateOfflineFirst,
-} from '@/lib/offline/sync';
+import { saveTemplateOfflineFirst } from '@/lib/offline/sync';
 import {
   ParameterInputType,
   ReferenceRangeRule,
@@ -45,9 +42,9 @@ function formatRangeSummary(ranges: ReferenceRangeRule[]): string {
 }
 
 export default function TestCatalogPage() {
-  const { lab, profile } = useAppContext();
-  const [templates, setTemplates] = useState<TestTemplate[]>([]);
-  const [loadingTemplates, setLoadingTemplates] = useState(true);
+  const { lab, profile, templates, workspaceReady, upsertTemplateLocal } =
+    useAppContext();
+  const loadingTemplates = !workspaceReady && templates.length === 0;
   const [editing, setEditing] = useState<TestTemplate | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
   const [openDepartments, setOpenDepartments] = useState<
@@ -56,19 +53,6 @@ export default function TestCatalogPage() {
   const [openTestIds, setOpenTestIds] = useState<Record<string, boolean>>({});
 
   const canEditCatalog = canUserEditLabCatalog(profile);
-
-  useEffect(() => {
-    let active = true;
-    setLoadingTemplates(true);
-    void loadTestTemplates(lab?.id ?? null).then((list) => {
-      if (!active) return;
-      setTemplates(list);
-      setLoadingTemplates(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [lab?.id]);
 
   const groupedDepartments = useMemo(() => {
     const map = new Map<string, TestTemplate[]>();
@@ -157,11 +141,10 @@ export default function TestCatalogPage() {
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !canEditCatalog) return;
-    await saveTemplateOfflineFirst(editing);
-    const updated = await loadTestTemplates(lab?.id ?? null);
-    setTemplates(updated);
+    const saved = await saveTemplateOfflineFirst(editing);
+    upsertTemplateLocal(saved);
     setEditing(null);
-    setSavedMsg(`Saved "${editing.name}" to your lab test catalog.`);
+    setSavedMsg(`Saved "${saved.name}" to your lab test catalog.`);
   };
 
   return (

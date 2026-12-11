@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LabRecord } from '@/types/pathology';
 import { DEMO_LAB } from '@/lib/demo/sandbox';
+import { getMemoryCache, setMemoryCache } from '@/lib/cache/memory-cache';
 import { isSubscriptionActive } from '@/lib/utils';
 
 export type AdminLabItem = LabRecord & {
@@ -27,10 +28,20 @@ export interface AdminPlatformSummary {
   monthDeltaPercent: number | null;
 }
 
+interface AdminLabsCache {
+  labs: AdminLabItem[];
+  summary: AdminPlatformSummary | null;
+}
+
+const ADMIN_LABS_CACHE_KEY = 'adminLabs';
+
 export function useAdminLabs(isDisabled: boolean, supabaseConfigured: boolean) {
-  const [labs, setLabs] = useState<AdminLabItem[]>([]);
-  const [summary, setSummary] = useState<AdminPlatformSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCache = getMemoryCache<AdminLabsCache>(ADMIN_LABS_CACHE_KEY);
+  const [labs, setLabs] = useState<AdminLabItem[]>(() => initialCache?.labs ?? []);
+  const [summary, setSummary] = useState<AdminPlatformSummary | null>(
+    () => initialCache?.summary ?? null
+  );
+  const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState<string | null>(null);
 
   const refreshLabs = useCallback(async () => {
@@ -38,7 +49,10 @@ export function useAdminLabs(isDisabled: boolean, supabaseConfigured: boolean) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const hasCached = Boolean(getMemoryCache<AdminLabsCache>(ADMIN_LABS_CACHE_KEY));
+    if (!hasCached) {
+      setLoading(true);
+    }
     setError(null);
     try {
       if (!supabaseConfigured) {
@@ -61,7 +75,7 @@ export function useAdminLabs(isDisabled: boolean, supabaseConfigured: boolean) {
         const activeCount = parsed.filter((l) =>
           isSubscriptionActive(l.subscriptionStatus, l.subscriptionExpiresAt)
         ).length;
-        setSummary({
+        const nextSummary: AdminPlatformSummary = {
           totalLabs: parsed.length,
           activeLabs: activeCount,
           expiredLabs: parsed.length - activeCount,
@@ -77,6 +91,11 @@ export function useAdminLabs(isDisabled: boolean, supabaseConfigured: boolean) {
           ),
           monthDeltaCount: 0,
           monthDeltaPercent: null,
+        };
+        setSummary(nextSummary);
+        setMemoryCache<AdminLabsCache>(ADMIN_LABS_CACHE_KEY, {
+          labs: parsed,
+          summary: nextSummary,
         });
         return;
       }
@@ -84,10 +103,18 @@ export function useAdminLabs(isDisabled: boolean, supabaseConfigured: boolean) {
       const res = await fetch('/api/admin/labs');
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load labs');
-      setLabs(data.labs ?? []);
-      setSummary(data.summary ?? null);
+      const nextLabs = data.labs ?? [];
+      const nextSummary = data.summary ?? null;
+      setLabs(nextLabs);
+      setSummary(nextSummary);
+      setMemoryCache<AdminLabsCache>(ADMIN_LABS_CACHE_KEY, {
+        labs: nextLabs,
+        summary: nextSummary,
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to fetch labs');
+      if (!hasCached) {
+        setError(err instanceof Error ? err.message : 'Unable to fetch labs');
+      }
     } finally {
       setLoading(false);
     }
