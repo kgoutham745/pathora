@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
@@ -25,6 +25,25 @@ function NewReportContent() {
     Boolean(reportId && !memoryMatch)
   );
   const [notFound, setNotFound] = useState(false);
+
+  // Keep ReportEditor mounted across in-place offline saves (`replaceState` -> `?id=saved.id`)
+  const prevReportIdRef = useRef<string | null>(reportId);
+  const [editorSessionKey, setEditorSessionKey] = useState<string>(
+    () => reportId || 'new'
+  );
+
+  useEffect(() => {
+    const prevId = prevReportIdRef.current;
+    if (!reportId && prevId !== null) {
+      prevReportIdRef.current = null;
+      setEditorSessionKey(`new-${Date.now()}`);
+    } else if (reportId && prevId !== null && prevId !== reportId) {
+      prevReportIdRef.current = reportId;
+      setEditorSessionKey(reportId);
+    } else {
+      prevReportIdRef.current = reportId;
+    }
+  }, [reportId]);
 
   useEffect(() => {
     if (!reportId) {
@@ -74,7 +93,7 @@ function NewReportContent() {
 
   return (
     <ReportEditor
-      key={`${activeReport?.id || 'new'}-${initialTab ?? 'auto'}`}
+      key={`${editorSessionKey}-${initialTab ?? 'auto'}`}
       initialReport={activeReport}
       initialTab={initialTab}
     />

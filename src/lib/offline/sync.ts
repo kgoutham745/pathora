@@ -182,7 +182,15 @@ export async function saveTemplateOfflineFirst(
     type: 'UPSERT_TEMPLATE',
     payload: withTimestamp,
   });
-  await trySyncOutbox();
+  if (
+    isSupabaseConfigured() &&
+    (typeof navigator === 'undefined' || navigator.onLine)
+  ) {
+    await Promise.race([
+      trySyncOutbox().catch(() => null),
+      new Promise((resolve) => setTimeout(resolve, 3500)),
+    ]);
+  }
   return withTimestamp;
 }
 
@@ -302,9 +310,19 @@ export async function saveReportOfflineFirst(
     payload: nextReport,
   });
 
-  await trySyncOutbox();
-  const refreshed = await db.reports.get(nextReport.id);
-  return refreshed ?? nextReport;
+  if (
+    isSupabaseConfigured() &&
+    (typeof navigator === 'undefined' || navigator.onLine)
+  ) {
+    await Promise.race([
+      trySyncOutbox().catch(() => null),
+      new Promise((resolve) => setTimeout(resolve, 3500)),
+    ]);
+    const refreshed = await db.reports.get(nextReport.id);
+    return refreshed ?? nextReport;
+  }
+
+  return nextReport;
 }
 
 export async function saveLabSettingsOfflineFirst(
@@ -326,7 +344,15 @@ export async function saveLabSettingsOfflineFirst(
     payload: lab,
   });
 
-  await trySyncOutbox();
+  if (
+    isSupabaseConfigured() &&
+    (typeof navigator === 'undefined' || navigator.onLine)
+  ) {
+    await Promise.race([
+      trySyncOutbox().catch(() => null),
+      new Promise((resolve) => setTimeout(resolve, 3500)),
+    ]);
+  }
   return lab;
 }
 
@@ -384,65 +410,86 @@ export async function trySyncOutbox(): Promise<{
     try {
       if (item.type === 'UPSERT_REPORT') {
         const r = item.payload as LabReport;
-        const { error } = await supabase.from('reports').upsert({
-          id: r.id,
-          lab_id: r.labId,
-          report_number: r.reportNumber,
-          verification_token: r.verificationToken,
-          patient_name: r.patientName,
-          patient_age: r.patientAge,
-          age_unit: r.ageUnit,
-          patient_sex: r.patientSex,
-          patient_height: r.patientHeight ?? '',
-          patient_weight: r.patientWeight ?? '',
-          patient_phone: r.patientPhone,
-          referred_by: r.referredBy,
-          registered_at: r.registeredAt || r.createdAt,
-          sample_collected_at: r.sampleCollectedAt,
-          reported_at: r.reportedAt,
-          status: r.status,
-          use_letterhead: r.useLetterhead,
-          items_json: r.items,
-          created_by: r.createdBy ?? null,
-          verified_by: r.verifiedBy ?? null,
-          verified_by_name: r.verifiedByName ?? '',
-          verified_at: r.verifiedAt ?? null,
-        });
+        const { error } = await Promise.race([
+          Promise.resolve(
+            supabase.from('reports').upsert({
+              id: r.id,
+              lab_id: r.labId,
+              report_number: r.reportNumber,
+              verification_token: r.verificationToken,
+              patient_name: r.patientName,
+              patient_age: r.patientAge,
+              age_unit: r.ageUnit,
+              patient_sex: r.patientSex,
+              patient_height: r.patientHeight ?? '',
+              patient_weight: r.patientWeight ?? '',
+              patient_phone: r.patientPhone,
+              referred_by: r.referredBy,
+              registered_at: r.registeredAt || r.createdAt,
+              sample_collected_at: r.sampleCollectedAt,
+              reported_at: r.reportedAt,
+              status: r.status,
+              use_letterhead: r.useLetterhead,
+              items_json: r.items,
+              created_by: r.createdBy ?? null,
+              verified_by: r.verifiedBy ?? null,
+              verified_by_name: r.verifiedByName ?? '',
+              verified_at: r.verifiedAt ?? null,
+            })
+          ),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Sync timeout')), 5000)
+          ),
+        ]);
         if (error) throw error;
         await db.reports.update(r.id, { syncState: 'synced' });
       } else if (item.type === 'UPDATE_LAB_SETTINGS') {
         const l = item.payload as LabRecord;
-        const { error } = await supabase
-          .from('labs')
-          .update({
-            name: l.name,
-            tagline: l.tagline,
-            address: l.address,
-            phone: l.phone,
-            email: l.email,
-            registration_no: l.registrationNo,
-            logo_url: l.logoUrl,
-            settings_json: l.settings,
-            template_config_json: l.templateConfig,
-          })
-          .eq('id', l.id);
+        const { error } = await Promise.race([
+          Promise.resolve(
+            supabase
+              .from('labs')
+              .update({
+                name: l.name,
+                tagline: l.tagline,
+                address: l.address,
+                phone: l.phone,
+                email: l.email,
+                registration_no: l.registrationNo,
+                logo_url: l.logoUrl,
+                settings_json: l.settings,
+                template_config_json: l.templateConfig,
+              })
+              .eq('id', l.id)
+          ),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Sync timeout')), 5000)
+          ),
+        ]);
         if (error) throw error;
       } else if (item.type === 'UPSERT_TEMPLATE') {
         const t = item.payload as TestTemplate;
-        const { error } = await supabase.from('test_templates').upsert({
-          id: t.id,
-          lab_id: t.labId,
-          source_master_id: t.sourceMasterId ?? null,
-          department: t.department,
-          name: t.name,
-          code: t.code,
-          sample_type: t.sampleType,
-          method: t.method ?? '',
-          price: t.price,
-          notes_template: t.notesTemplate ?? '',
-          parameters_json: t.parameters,
-          is_active: t.isActive,
-        });
+        const { error } = await Promise.race([
+          Promise.resolve(
+            supabase.from('test_templates').upsert({
+              id: t.id,
+              lab_id: t.labId,
+              source_master_id: t.sourceMasterId ?? null,
+              department: t.department,
+              name: t.name,
+              code: t.code,
+              sample_type: t.sampleType,
+              method: t.method ?? '',
+              price: t.price,
+              notes_template: t.notesTemplate ?? '',
+              parameters_json: t.parameters,
+              is_active: t.isActive,
+            })
+          ),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Sync timeout')), 5000)
+          ),
+        ]);
         if (error) throw error;
       }
 

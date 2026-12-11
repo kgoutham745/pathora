@@ -109,9 +109,18 @@ export async function updateSession(request: NextRequest) {
     if (isProtectedPage(pathname)) {
       const nextTarget =
         pathname + (request.nextUrl.search ? request.nextUrl.search : '');
-      return redirectWithCookies(request, supabaseResponse, '/login', {
+      return redirectWithCookies(request, supabaseResponse, '/', {
         next: nextTarget,
       });
+    }
+    if (pathname === '/login') {
+      const nextParam = request.nextUrl.searchParams.get('next');
+      return redirectWithCookies(
+        request,
+        supabaseResponse,
+        '/',
+        nextParam ? { next: nextParam } : undefined
+      );
     }
     return supabaseResponse;
   }

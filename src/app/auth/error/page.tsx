@@ -13,7 +13,7 @@ export default function AuthErrorPage() {
           Please request a new sign-in or password reset link from the login page.
         </p>
         <Link
-          href="/login"
+          href="/"
           className="mt-5 inline-flex rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
         >
           Back to Sign In
