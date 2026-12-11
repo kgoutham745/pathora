@@ -608,8 +608,8 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
         </div>
       )}
 
-      {/* Desktop Action Bar */}
-      <div className="hidden flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex lg:flex-row lg:items-center lg:justify-between print:hidden">
+      {/* Sticky Desktop Action Bar */}
+      <div className="hidden flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur lg:sticky lg:top-[68px] lg:z-20 lg:flex lg:flex-row lg:items-center lg:justify-between print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold text-slate-900">
             {persistedReport ? `Report ${persistedReport.reportNumber}` : 'New Lab Report'}
@@ -716,13 +716,33 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
             <Download className="h-3.5 w-3.5" />
             {downloadingPdf ? 'Building PDF...' : 'PDF'}
           </button>
+
+          <button
+            type="button"
+            disabled={downloadingPdf}
+            title={
+              !pdfAllowed
+                ? 'Subscription expired — renew to share PDF'
+                : canExport
+                ? 'Share PDF Report'
+                : 'Verify the report first to share PDF'
+            }
+            onClick={() => void handleDownloadPdf(true)}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50',
+              !canExport && 'opacity-55'
+            )}
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            Share
+          </button>
         </div>
       </div>
 
       {toast && (
         <div
           className={cn(
-            'flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm print:hidden',
+            'hidden items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm shadow-sm lg:sticky lg:top-[140px] lg:z-20 lg:flex print:hidden',
             toast.type === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-rose-200 bg-rose-50 text-rose-800'
