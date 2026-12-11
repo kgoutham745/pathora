@@ -6,13 +6,9 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
-  FilePlus2,
-  FlaskConical,
-  Settings,
   ShieldAlert,
   TrendingDown,
   TrendingUp,
-  Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
@@ -22,11 +18,6 @@ import {
 } from '@/components/ui/Skeleton';
 import { loadLabReports, loadTestTemplates } from '@/lib/offline/sync';
 import { computeDashboardMetrics } from '@/lib/pathology/dashboard-metrics';
-import {
-  canUserEditLabCatalog,
-  canUserManageLabSettings,
-  canUserManageLabUsers,
-} from '@/lib/pathology/permissions';
 import { LabReport } from '@/types/pathology';
 import { cn, formatDateTime, isSubscriptionActive } from '@/lib/utils';
 
@@ -72,9 +63,6 @@ export default function LabDashboardPage() {
   const isDisabled = profile ? !profile.isActive : false;
   const subscriptionOk =
     !lab || isSubscriptionActive(lab.subscriptionStatus, lab.subscriptionExpiresAt);
-  const canEditCatalog = canUserEditLabCatalog(profile);
-  const canManageSettings = canUserManageLabSettings(profile);
-  const canManageUsers = canUserManageLabUsers(profile);
 
   return (
     <AppShell requireRole="lab">
@@ -120,94 +108,6 @@ export default function LabDashboardPage() {
           </p>
         </div>
 
-        {/* Quick Actions at Top */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="mb-3 text-base font-bold text-slate-900">
-            Quick Actions
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {isDisabled ? (
-              <div className="flex cursor-not-allowed items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 opacity-70">
-                <FilePlus2 className="h-5 w-5 shrink-0 text-slate-400" />
-                <div>
-                  <div className="text-sm font-semibold text-slate-500">
-                    Account Disabled
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    Contact administrator
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <Link
-                href="/reports/new"
-                className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50/40 p-3 hover:border-teal-500 hover:bg-teal-50"
-              >
-                <FilePlus2 className="h-5 w-5 shrink-0 text-teal-700" />
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">
-                    New Lab Report
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    CBC, LFT, KFT, Urine &amp; more
-                  </div>
-                </div>
-              </Link>
-            )}
-
-            <Link
-              href="/settings/tests"
-              className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
-            >
-              <FlaskConical className="h-5 w-5 shrink-0 text-teal-700" />
-              <div>
-                <div className="text-sm font-semibold text-slate-900">
-                  {canEditCatalog ? 'Customize Test Catalog' : 'View Test Catalog'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {canEditCatalog
-                    ? 'Ranges, units & custom panels'
-                    : 'Browse lab reference ranges'}
-                </div>
-              </div>
-            </Link>
-
-            {canManageUsers && (
-              <Link
-                href="/settings/users"
-                className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
-              >
-                <Users className="h-5 w-5 shrink-0 text-teal-700" />
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">
-                    Lab Team &amp; Permissions
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    Staff accounts &amp; access
-                  </div>
-                </div>
-              </Link>
-            )}
-
-            <Link
-              href="/settings"
-              className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-500 hover:bg-teal-50/40"
-            >
-              <Settings className="h-5 w-5 shrink-0 text-teal-700" />
-              <div>
-                <div className="text-sm font-semibold text-slate-900">
-                  {canManageSettings
-                    ? 'Lab Branding & Layout'
-                    : 'View Lab Profile'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  Logo, signatures &amp; margins
-                </div>
-              </div>
-            </Link>
-          </div>
-        </div>
-
         {/* Combined Metrics Single Card */}
         {dataLoading ? (
           <CardsGridSkeleton cards={1} colsClass="grid gap-4" />
@@ -224,10 +124,10 @@ export default function LabDashboardPage() {
               </span>
             </div>
 
-            <div className="grid gap-4 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
               {/* This Month */}
-              <div className="pt-1 sm:col-span-2 lg:col-span-2 lg:pr-4">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <div className="col-span-2 border-b border-slate-100 pb-3 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-4">
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <span>This Month ({metrics.thisMonthLabel})</span>
                   <span
                     className={cn(
@@ -272,8 +172,8 @@ export default function LabDashboardPage() {
                 </div>
               </div>
 
-              {/* Last Month */}
-              <div className="pt-3 sm:pt-1">
+              {/* Last Month & Today Side by Side */}
+              <div className="border-b border-slate-100 pb-3 lg:border-b-0 lg:pb-0">
                 <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Last Month
                 </div>
@@ -285,8 +185,7 @@ export default function LabDashboardPage() {
                 </p>
               </div>
 
-              {/* Today */}
-              <div className="pt-3 sm:pt-1">
+              <div className="border-b border-slate-100 pb-3 lg:border-b-0 lg:pb-0">
                 <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Today
                 </div>
@@ -298,8 +197,8 @@ export default function LabDashboardPage() {
                 </p>
               </div>
 
-              {/* Pending Sign-off */}
-              <div className="pt-3 sm:pt-1">
+              {/* Pending & Verified Side by Side */}
+              <div>
                 <div className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <Clock className="h-3.5 w-3.5 text-amber-600" />
                   <span>Pending</span>
@@ -312,8 +211,7 @@ export default function LabDashboardPage() {
                 </p>
               </div>
 
-              {/* Verified & Turnaround */}
-              <div className="pt-3 sm:pt-1">
+              <div>
                 <div className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                   <span>Verified</span>
@@ -353,8 +251,8 @@ export default function LabDashboardPage() {
             <ListRowsSkeleton rows={4} />
           ) : reports.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-500">
-              No reports generated yet. Use Quick Actions above to create your
-              first report.
+              No reports generated yet. Create your first report from the New
+              Report tab.
             </div>
           ) : (
             <div className="divide-y divide-slate-100">

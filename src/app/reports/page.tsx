@@ -88,7 +88,7 @@ export default function ReportHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [collapsedGroups, setCollapsedGroups] = useState<
+  const [expandedGroups, setExpandedGroups] = useState<
     Record<string, boolean>
   >({});
 
@@ -165,7 +165,7 @@ export default function ReportHistoryPage() {
   }, [filtered]);
 
   const toggleGroupAccordion = (groupKey: string) => {
-    setCollapsedGroups((prev) => ({
+    setExpandedGroups((prev) => ({
       ...prev,
       [groupKey]: !(prev[groupKey] ?? false),
     }));
@@ -249,7 +249,7 @@ export default function ReportHistoryPage() {
                 <div className="divide-y divide-slate-200">
                   {section.typeGroups.map((group) => {
                     const groupKey = `${section.dayKey}::${group.typeLabel}`;
-                    const isCollapsed = collapsedGroups[groupKey] ?? false;
+                    const isExpanded = expandedGroups[groupKey] ?? false;
 
                     return (
                       <div key={groupKey}>
@@ -259,10 +259,10 @@ export default function ReportHistoryPage() {
                           className="flex w-full items-center justify-between gap-2 bg-white px-4 py-2.5 text-left hover:bg-slate-50"
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            {isCollapsed ? (
-                              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                            ) : (
+                            {isExpanded ? (
                               <ChevronDown className="h-4 w-4 shrink-0 text-teal-700" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                             )}
                             <FolderOpen className="h-4 w-4 shrink-0 text-teal-700" />
                             <span className="truncate text-xs font-bold text-slate-800 sm:text-sm">
@@ -274,7 +274,7 @@ export default function ReportHistoryPage() {
                           </span>
                         </button>
 
-                        {!isCollapsed && (
+                        {isExpanded && (
                           <div className="divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/30">
                             {group.reports.map((rep) => {
                               const openHref =

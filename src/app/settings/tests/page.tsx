@@ -63,12 +63,6 @@ export default function TestCatalogPage() {
     void loadTestTemplates(lab?.id ?? null).then((list) => {
       if (!active) return;
       setTemplates(list);
-      if (list.length > 0) {
-        const firstDept = list[0].department;
-        setOpenDepartments((prev) =>
-          Object.keys(prev).length === 0 ? { [firstDept]: true } : prev
-        );
-      }
       setLoadingTemplates(false);
     });
     return () => {

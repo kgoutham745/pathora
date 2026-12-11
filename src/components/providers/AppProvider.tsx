@@ -72,6 +72,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const syncNow = useCallback(async () => {
     setIsSyncing(true);
+    const startedAt = Date.now();
     try {
       const result = await trySyncOutbox();
       setPendingSyncCount(result.remaining);
@@ -82,6 +83,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markSyncedNow();
       }
     } finally {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 1000) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 - elapsed));
+      }
       setIsSyncing(false);
     }
   }, [markSyncedNow]);
@@ -172,10 +177,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('offline', handleOffline);
 
     const interval = window.setInterval(() => {
-      void refreshPendingCount();
-      if (navigator.onLine) {
-        void syncNow();
-      }
+      void getPendingOutboxCount().then((count) => {
+        setPendingSyncCount(count);
+        if (navigator.onLine && count > 0) {
+          void syncNow();
+        }
+      });
     }, 20000);
 
     return () => {
