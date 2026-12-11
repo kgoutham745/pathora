@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
-import { A4PreviewScaler } from '@/components/reports/A4PreviewScaler';
 import { ReportPrintTemplate } from '@/components/reports/ReportPrintTemplate';
 import { SampleLabLogo } from '@/components/reports/SampleLabLogo';
 import { FormSectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
@@ -276,8 +275,8 @@ export default function LabSettingsPage() {
           </div>
         )}
 
-        {/* Top Mobile Edit / A4 Preview Switcher */}
-        <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden">
+        {/* Sticky Top Mobile Edit / A4 Preview Switcher */}
+        <div className="sticky top-[62px] z-20 flex rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm backdrop-blur lg:hidden">
           <button
             type="button"
             onClick={() => setMobileTab('edit')}
@@ -1005,10 +1004,8 @@ export default function LabSettingsPage() {
                 mobileTab === 'edit' && 'hidden lg:block'
               )}
             >
-              <div className="lg:sticky lg:top-20">
-                <A4PreviewScaler triggerKey={{ mobileTab, form }}>
-                  <ReportPrintTemplate report={previewReport} lab={form} />
-                </A4PreviewScaler>
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-slate-200/70 p-2 sm:p-4 lg:sticky lg:top-20">
+                <ReportPrintTemplate report={previewReport} lab={form} />
               </div>
             </div>
           )}

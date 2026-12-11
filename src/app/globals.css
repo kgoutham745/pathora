@@ -36,16 +36,6 @@ body {
     display: none !important;
   }
 
-  .print-unscaled-wrap {
-    height: auto !important;
-    overflow: visible !important;
-  }
-
-  .print-unscaled {
-    transform: none !important;
-    width: auto !important;
-  }
-
   .a4-sheet {
     box-shadow: none !important;
     border: none !important;

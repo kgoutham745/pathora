@@ -50,7 +50,6 @@ import {
   saveTemplateOfflineFirst,
 } from '@/lib/offline/sync';
 import { cn, generateReportNumber } from '@/lib/utils';
-import { A4PreviewScaler } from './A4PreviewScaler';
 import { ReportPrintTemplate } from './ReportPrintTemplate';
 import { TestItemCard } from './TestItemCard';
 
@@ -583,39 +582,8 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
     .filter(Boolean)
     .join(' • ');
 
-  const modeSwitcherBar = (
-    <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden print:hidden">
-      <button
-        type="button"
-        onClick={() => setMobileTab('entry')}
-        className={cn(
-          'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold',
-          mobileTab === 'entry'
-            ? 'bg-teal-700 text-white'
-            : 'text-slate-600'
-        )}
-      >
-        <PenLine className="h-3.5 w-3.5" />
-        Enter Details
-      </button>
-      <button
-        type="button"
-        onClick={() => setMobileTab('preview')}
-        className={cn(
-          'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold',
-          mobileTab === 'preview'
-            ? 'bg-teal-700 text-white'
-            : 'text-slate-600'
-        )}
-      >
-        <Eye className="h-3.5 w-3.5" />
-        A4 Preview
-      </button>
-    </div>
-  );
-
   return (
-    <div className="space-y-4 pb-32 lg:pb-0 print:pb-0">
+    <div className="space-y-4 pb-24 lg:pb-0 print:pb-0">
       {monthlyQuotaExceeded && lab && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 print:hidden">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
@@ -779,8 +747,35 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
         </div>
       )}
 
-      {/* Top Mobile View Switcher */}
-      {modeSwitcherBar}
+      {/* Sticky Top Mobile View Switcher */}
+      <div className="sticky top-[62px] z-20 flex rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm backdrop-blur lg:hidden print:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileTab('entry')}
+          className={cn(
+            'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold',
+            mobileTab === 'entry'
+              ? 'bg-teal-700 text-white'
+              : 'text-slate-600'
+          )}
+        >
+          <PenLine className="h-3.5 w-3.5" />
+          Enter Details
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('preview')}
+          className={cn(
+            'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold',
+            mobileTab === 'preview'
+              ? 'bg-teal-700 text-white'
+              : 'text-slate-600'
+          )}
+        >
+          <Eye className="h-3.5 w-3.5" />
+          A4 Preview
+        </button>
+      </div>
 
       {/* Mobile View Switcher */}
       <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden print:hidden">
@@ -1210,9 +1205,9 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
             mobileTab === 'entry' && 'hidden lg:block'
           )}
         >
-          <A4PreviewScaler triggerKey={{ mobileTab, report }}>
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-slate-200/70 p-2 sm:p-5 print:border-none print:bg-white print:p-0">
             <ReportPrintTemplate ref={printRef} report={report} lab={lab} />
-          </A4PreviewScaler>
+          </div>
         </div>
       </div>
 
@@ -1220,7 +1215,7 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
       {toast && (
         <div
           className={cn(
-            'fixed bottom-[154px] left-3 right-3 z-30 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-lg md:bottom-[104px] lg:hidden print:hidden',
+            'fixed bottom-[110px] left-3 right-3 z-30 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-lg md:bottom-[58px] lg:hidden print:hidden',
             toast.type === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
               : 'border-rose-200 bg-rose-50 text-rose-900'
@@ -1245,12 +1240,9 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
         </div>
       )}
 
-      {/* Mobile Bottom Switcher + Action Bar */}
-      <div className="fixed bottom-[57px] left-0 right-0 z-20 space-y-2 border-t border-slate-200 bg-white/95 px-2.5 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur md:bottom-0 lg:hidden print:hidden">
-        <div className="mx-auto max-w-3xl space-y-2">
-          {modeSwitcherBar}
-
-          <div className="flex items-center gap-1.5">
+      {/* Mobile Bottom Action Bar */}
+      <div className="fixed bottom-[57px] left-0 right-0 z-20 border-t border-slate-200 bg-white/95 px-2.5 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur md:bottom-0 lg:hidden print:hidden">
+        <div className="mx-auto flex max-w-3xl items-center gap-1.5">
             {isVerifiedLocked && isDirty && persistedReport && (
               <button
                 type="button"
@@ -1351,7 +1343,6 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
             >
               <Share2 className="h-4 w-4" />
             </button>
-          </div>
         </div>
       </div>
     </div>
