@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { CardsGridSkeleton, ListRowsSkeleton } from '@/components/ui/Skeleton';
 import { isRootSuperAdmin } from '@/lib/pathology/permissions';
 import {
   AdminDisabledBanner,
@@ -88,7 +89,13 @@ export default function AdminOverviewPage() {
             {error && <AdminToast message={{ type: 'err', text: error }} />}
 
             {/* Platform Analytics Summary Cards */}
-            {summary && (
+            {loading && !summary ? (
+              <CardsGridSkeleton
+                cards={5}
+                colsClass="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
+              />
+            ) : (
+              summary && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-500">
@@ -179,6 +186,7 @@ export default function AdminOverviewPage() {
                   </p>
                 </div>
               </div>
+              )
             )}
 
             {/* Per-Lab Analytics Table */}
@@ -197,9 +205,7 @@ export default function AdminOverviewPage() {
               </div>
 
               {loading ? (
-                <p className="p-8 text-center text-sm text-slate-500">
-                  Loading platform metrics...
-                </p>
+                <ListRowsSkeleton rows={5} />
               ) : labs.length === 0 ? (
                 <p className="p-8 text-center text-sm text-slate-500">
                   No labs onboarded yet. Go to Labs &amp; Plans to add one.

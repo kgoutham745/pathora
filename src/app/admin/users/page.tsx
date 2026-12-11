@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { ListRowsSkeleton } from '@/components/ui/Skeleton';
 import { UserProfile } from '@/types/pathology';
 import { DEMO_PROFILES } from '@/lib/demo/sandbox';
 import {
@@ -447,9 +448,7 @@ export default function AdminLabUsersPage() {
                 </form>
 
                 {loadingUsers ? (
-                  <p className="py-6 text-center text-sm text-slate-500">
-                    Loading lab users...
-                  </p>
+                  <ListRowsSkeleton rows={5} />
                 ) : filteredUsers.length === 0 ? (
                   <p className="py-6 text-center text-sm text-slate-500">
                     No matching users in this lab.

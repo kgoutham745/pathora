@@ -28,6 +28,7 @@ interface AppContextValue {
   pendingSyncCount: number;
   supabaseConfigured: boolean;
   refreshContext: () => Promise<void>;
+  refreshPendingCount: () => Promise<void>;
   setLabLocal: (lab: LabRecord) => Promise<void>;
   syncNow: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -105,9 +106,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (supabaseConfigured) {
       try {
         const supabase = createClient();
-        await supabase.auth.signOut();
+        await Promise.race([
+          supabase.auth.signOut({ scope: 'local' }),
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
       } catch {
-        // Offline signout still clears local session
+        // Offline signout still clears local session cleanly
       }
     }
     setProfile(null);
@@ -160,6 +164,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pendingSyncCount,
         supabaseConfigured,
         refreshContext,
+        refreshPendingCount,
         setLabLocal,
         syncNow,
         signOut,

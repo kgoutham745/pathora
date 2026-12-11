@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { ReportEditor } from '@/components/reports/ReportEditor';
+import { ReportEditorSkeleton } from '@/components/ui/Skeleton';
 import { getReportByIdOfflineFirst } from '@/lib/offline/sync';
 import { LabReport } from '@/types/pathology';
 
@@ -28,9 +29,7 @@ export default function ReportDetailPage() {
   return (
     <AppShell requireRole="lab">
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">
-          Loading report...
-        </div>
+        <ReportEditorSkeleton />
       ) : report ? (
         <ReportEditor key={report.id} initialReport={report} />
       ) : (

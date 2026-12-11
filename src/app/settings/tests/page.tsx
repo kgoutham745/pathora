@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { CardsGridSkeleton } from '@/components/ui/Skeleton';
 import { canUserEditLabCatalog } from '@/lib/pathology/permissions';
 import {
   loadTestTemplates,
@@ -27,13 +28,23 @@ import {
 export default function TestCatalogPage() {
   const { lab, profile } = useAppContext();
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [editing, setEditing] = useState<TestTemplate | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
 
   const canEditCatalog = canUserEditLabCatalog(profile);
 
   useEffect(() => {
-    void loadTestTemplates(lab?.id ?? null).then(setTemplates);
+    let active = true;
+    setLoadingTemplates(true);
+    void loadTestTemplates(lab?.id ?? null).then((list) => {
+      if (!active) return;
+      setTemplates(list);
+      setLoadingTemplates(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [lab?.id]);
 
   const startNewTest = () => {
@@ -151,7 +162,13 @@ export default function TestCatalogPage() {
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {loadingTemplates ? (
+          <CardsGridSkeleton
+            cards={6}
+            colsClass="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.map((tpl) => (
             <div
               key={tpl.id}
@@ -185,6 +202,7 @@ export default function TestCatalogPage() {
             </div>
           ))}
         </div>
+        )}
 
         {/* Test Builder / Customizer Modal */}
         {editing && (

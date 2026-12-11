@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { getOfflineDB } from '@/lib/offline/db';
 import { formatDateTime, maskName } from '@/lib/utils';
@@ -124,9 +125,15 @@ export default function PublicVerifyReportPage() {
         </div>
 
         {loading ? (
-          <p className="py-8 text-center text-sm text-slate-500">
-            Checking report verification status...
-          </p>
+          <div className="space-y-4 py-4">
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <div className="space-y-2.5 rounded-xl border border-slate-100 p-4">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          </div>
         ) : !data || !data.valid ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-center">
             <ShieldAlert className="mx-auto h-8 w-8 text-rose-600" />

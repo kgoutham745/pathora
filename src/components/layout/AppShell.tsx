@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -9,6 +9,7 @@ import {
   ClipboardList,
   FilePlus2,
   FlaskConical,
+  Loader2,
   LogOut,
   RefreshCw,
   Settings,
@@ -19,6 +20,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { WorkspaceShellSkeleton } from '@/components/ui/Skeleton';
 import { cn, isSubscriptionActive } from '@/lib/utils';
 
 export function AppShell({
@@ -40,6 +42,7 @@ export function AppShell({
   } = useAppContext();
   const pathname = usePathname();
   const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -56,14 +59,7 @@ export function AppShell({
   }, [loading, profile, requireRole, router]);
 
   if (loading || !profile) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="flex items-center gap-3 text-slate-600">
-          <FlaskConical className="h-6 w-6 animate-pulse text-teal-700" />
-          <span className="text-sm font-medium">Loading Pathora workspace...</span>
-        </div>
-      </div>
-    );
+    return <WorkspaceShellSkeleton />;
   }
 
   const isSuperAdmin = profile.role === 'super_admin';
@@ -103,8 +99,14 @@ export function AppShell({
   };
 
   const handleLogout = async () => {
-    await signOut();
-    router.push('/login');
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await signOut();
+      router.push('/login');
+    } catch {
+      setLoggingOut(false);
+    }
   };
 
   return (
@@ -216,11 +218,20 @@ export function AppShell({
 
             <button
               type="button"
-              onClick={handleLogout}
-              className="shrink-0 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              title="Sign out"
+              disabled={loggingOut}
+              onClick={() => void handleLogout()}
+              aria-busy={loggingOut}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-wait disabled:opacity-75"
+              title={loggingOut ? 'Signing out...' : 'Sign out'}
             >
-              <LogOut className="h-4 w-4" />
+              {loggingOut ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+                  <span className="hidden sm:inline">Signing out...</span>
+                </>
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
             </button>
           </div>
         </div>
@@ -243,7 +254,7 @@ export function AppShell({
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">
+      <main className="mx-auto max-w-7xl overflow-x-clip px-4 py-6 sm:px-6 print:max-w-none print:overflow-visible print:p-0">
         {children}
       </main>
 

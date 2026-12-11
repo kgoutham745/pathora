@@ -12,6 +12,7 @@ import {
   UserProfile,
 } from '@/types/pathology';
 import { getOfflineDB, OutboxMutation } from './db';
+import { updateCachedOfflineAccountContext } from './offline-auth';
 
 export async function cacheImageAssetAsDataUrl(url: string): Promise<string> {
   if (!url) return '';
@@ -72,6 +73,7 @@ export async function saveCachedLabContext(
     lab,
     updatedAt: new Date().toISOString(),
   });
+  await updateCachedOfflineAccountContext(profile, lab);
 
   if (lab) {
     const urls = [

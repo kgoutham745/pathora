@@ -9,12 +9,13 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { ListRowsSkeleton } from '@/components/ui/Skeleton';
 import { loadLabReports } from '@/lib/offline/sync';
 import { LabReport } from '@/types/pathology';
 import { cn, formatDateTime } from '@/lib/utils';
 
 export default function ReportHistoryPage() {
-  const { lab } = useAppContext();
+  const { lab, isOnline } = useAppContext();
   const [reports, setReports] = useState<LabReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -87,9 +88,7 @@ export default function ReportHistoryPage() {
 
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           {loading ? (
-            <div className="p-8 text-center text-sm text-slate-500">
-              Loading report history...
-            </div>
+            <ListRowsSkeleton rows={6} />
           ) : filtered.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
               No matching reports found.
@@ -138,7 +137,11 @@ export default function ReportHistoryPage() {
                       {rep.status}
                     </span>
                     <Link
-                      href={`/reports/${rep.id}`}
+                      href={
+                        !isOnline || rep.syncState === 'pending'
+                          ? `/reports/new?id=${rep.id}`
+                          : `/reports/${rep.id}`
+                      }
                       className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                     >
                       {rep.status === 'verified' ? 'Open / Print' : 'Open / Verify'}

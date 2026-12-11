@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { ListRowsSkeleton } from '@/components/ui/Skeleton';
 import { canUserManageLabUsers } from '@/lib/pathology/permissions';
 import { UserProfile } from '@/types/pathology';
 import { DEMO_PROFILES } from '@/lib/demo/sandbox';
@@ -179,9 +180,7 @@ export default function LabUsersPage() {
               </div>
 
               {loading ? (
-                <p className="p-6 text-center text-sm text-slate-500">
-                  Loading team members...
-                </p>
+                <ListRowsSkeleton rows={5} />
               ) : users.length === 0 ? (
                 <p className="p-6 text-center text-sm text-slate-500">
                   No users found in this lab.

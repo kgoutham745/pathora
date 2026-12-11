@@ -21,6 +21,10 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import {
+  CardsGridSkeleton,
+  ListRowsSkeleton,
+} from '@/components/ui/Skeleton';
 import { loadLabReports, loadTestTemplates } from '@/lib/offline/sync';
 import { computeDashboardMetrics } from '@/lib/pathology/dashboard-metrics';
 import {
@@ -32,14 +36,29 @@ import { LabReport } from '@/types/pathology';
 import { cn, formatDateTime, isSubscriptionActive } from '@/lib/utils';
 
 export default function LabDashboardPage() {
-  const { lab, profile } = useAppContext();
+  const { lab, profile, isOnline } = useAppContext();
   const [reports, setReports] = useState<LabReport[]>([]);
   const [templateCount, setTemplateCount] = useState(0);
+  const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
-    if (!lab?.id) return;
-    void loadLabReports(lab.id).then(setReports);
-    void loadTestTemplates(lab.id).then((t) => setTemplateCount(t.length));
+    if (!lab?.id) {
+      setDataLoading(false);
+      return;
+    }
+    let active = true;
+    setDataLoading(true);
+    void Promise.all([loadLabReports(lab.id), loadTestTemplates(lab.id)]).then(
+      ([reps, tpls]) => {
+        if (!active) return;
+        setReports(reps);
+        setTemplateCount(tpls.length);
+        setDataLoading(false);
+      }
+    );
+    return () => {
+      active = false;
+    };
   }, [lab?.id]);
 
   const metrics = useMemo(() => computeDashboardMetrics(reports), [reports]);
@@ -123,7 +142,13 @@ export default function LabDashboardPage() {
         </div>
 
         {/* Summary KPI Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {dataLoading ? (
+          <CardsGridSkeleton
+            cards={6}
+            colsClass="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {/* This Month Reports + Monthly Quota */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between text-slate-500">
@@ -270,6 +295,7 @@ export default function LabDashboardPage() {
             </p>
           </div>
         </div>
+        )}
 
         {/* Most Ordered Tests & Department Volume */}
         {metrics.totalCount > 0 && (
@@ -430,7 +456,9 @@ export default function LabDashboardPage() {
               </Link>
             </div>
 
-            {reports.length === 0 ? (
+            {dataLoading ? (
+              <ListRowsSkeleton rows={4} />
+            ) : reports.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-500">
                 No reports generated yet. Click &ldquo;Generate New Report&rdquo; to create your first report.
               </div>
@@ -439,7 +467,11 @@ export default function LabDashboardPage() {
                 {reports.slice(0, 6).map((rep) => (
                   <Link
                     key={rep.id}
-                    href={`/reports/${rep.id}`}
+                    href={
+                      !isOnline || rep.syncState === 'pending'
+                        ? `/reports/new?id=${rep.id}`
+                        : `/reports/${rep.id}`
+                    }
                     className="flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-slate-50/70"
                   >
                     <div>

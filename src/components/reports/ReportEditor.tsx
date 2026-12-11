@@ -65,9 +65,15 @@ interface ReportEditorProps {
 }
 
 export function ReportEditor({ initialReport }: ReportEditorProps) {
-  const { lab, profile } = useAppContext();
+  const { lab, profile, isOnline, refreshPendingCount } = useAppContext();
   const router = useRouter();
   const printRef = useRef<HTMLDivElement>(null);
+  const previewWrapRef = useRef<HTMLDivElement>(null);
+  const previewSheetWrapRef = useRef<HTMLDivElement>(null);
+  const [previewLayout, setPreviewLayout] = useState<{
+    scale: number;
+    height: number | null;
+  }>({ scale: 1, height: null });
 
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
@@ -155,6 +161,32 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       setRecentIds(merged.slice(0, 8));
     });
   }, [lab?.id]);
+
+  useEffect(() => {
+    const wrap = previewWrapRef.current;
+    const sheet = previewSheetWrapRef.current;
+    if (!wrap || !sheet) return;
+
+    const A4_WIDTH_PX = 794; // 210mm at 96dpi
+    const updatePreviewScale = () => {
+      const availWidth = wrap.clientWidth;
+      if (availWidth <= 0) return;
+      const scale =
+        availWidth < A4_WIDTH_PX ? Math.max(0.28, availWidth / A4_WIDTH_PX) : 1;
+      const rawHeight = sheet.offsetHeight;
+      setPreviewLayout({
+        scale,
+        height: scale < 1 && rawHeight > 0 ? Math.ceil(rawHeight * scale) : null,
+      });
+    };
+
+    updatePreviewScale();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updatePreviewScale);
+    observer.observe(wrap);
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, [mobileTab, report]);
 
   const recordRecentTemplateIds = (ids: string[]) => {
     if (!lab?.id || ids.length === 0) return;
@@ -410,6 +442,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       });
 
       const saved = await saveReportOfflineFirst(payload);
+      await refreshPendingCount();
       recordRecentTemplateIds(saved.items.map((i) => i.templateId));
       setReport(saved);
       setPersistedReport(saved);
@@ -420,13 +453,25 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
             ? `Created & verified new report ${saved.reportNumber}. Original ${persistedReport?.reportNumber} remains unchanged.`
             : `Saved changes as new report ${saved.reportNumber}. Original ${persistedReport?.reportNumber} remains unchanged.`
           : saved.syncState === 'pending'
-          ? 'Saved offline! Will sync automatically when online.'
+          ? verify
+            ? 'Verified & saved offline! Will sync automatically when online.'
+            : 'Saved offline! Will sync automatically when online.'
           : verify
           ? 'Report verified & saved.'
           : 'Report saved successfully.',
       });
 
-      if (!initialReport) {
+      const canNavigateOnline =
+        isOnline && (typeof navigator === 'undefined' || navigator.onLine);
+      if (!canNavigateOnline) {
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(
+            null,
+            '',
+            `/reports/new?id=${encodeURIComponent(saved.id)}`
+          );
+        }
+      } else if (!initialReport) {
         router.replace(`/reports/${saved.id}`);
       } else if (forkedFromVerified) {
         router.push(`/reports/${saved.id}`);
@@ -552,7 +597,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24 lg:pb-0 print:pb-0">
       {monthlyQuotaExceeded && lab && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 print:hidden">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
@@ -567,7 +612,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       {/* Top Action Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden flex-wrap items-center gap-2 lg:flex">
             <h1 className="text-lg font-bold text-slate-900">
               {persistedReport ? `Report ${persistedReport.reportNumber}` : 'New Lab Report'}
             </h1>
@@ -600,7 +645,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hidden flex-wrap items-center gap-2 lg:flex">
           {isVerifiedLocked && isDirty && persistedReport && (
             <button
               type="button"
@@ -743,7 +788,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
         {/* Left: Entry Workspace */}
         <div
           className={cn(
-            'space-y-5 lg:col-span-6 print:hidden',
+            'min-w-0 space-y-5 lg:col-span-6 print:hidden',
             mobileTab === 'preview' && 'hidden lg:block'
           )}
         >
@@ -752,8 +797,8 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
             <h2 className="mb-3 text-sm font-bold text-slate-900">
               1. Patient &amp; Sample Details
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="col-span-2">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Patient Full Name *
                 </label>
@@ -768,7 +813,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Age (Years)
                 </label>
@@ -783,11 +828,11 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                       patientAge: Number(e.target.value) || 0,
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Sex
                 </label>
@@ -799,7 +844,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                       patientSex: e.target.value as PatientSex,
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
                   <option value="male">Male</option>
                   <option value="female">Female</option>
@@ -807,7 +852,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 </select>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Height (Optional)
                 </label>
@@ -818,11 +863,11 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                     setReport((p) => ({ ...p, patientHeight: e.target.value }))
                   }
                   placeholder="e.g. 170 cm"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Weight (Optional)
                 </label>
@@ -833,11 +878,11 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                     setReport((p) => ({ ...p, patientWeight: e.target.value }))
                   }
                   placeholder="e.g. 68 kg"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Phone Number
                 </label>
@@ -852,7 +897,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 />
               </div>
 
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Referred By
                 </label>
@@ -867,8 +912,8 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+              <div className="min-w-0">
+                <label className="mb-1 block truncate text-xs font-medium text-slate-600">
                   Registration Date
                 </label>
                 <input
@@ -887,12 +932,12 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                       }));
                     }
                   }}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 px-2 py-2 text-xs sm:px-3 sm:text-sm"
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
+              <div className="min-w-0">
+                <label className="mb-1 block truncate text-xs font-medium text-slate-600">
                   Sample Collection Date
                 </label>
                 <input
@@ -909,7 +954,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                       }));
                     }
                   }}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 px-2 py-2 text-xs sm:px-3 sm:text-sm"
                 />
               </div>
             </div>
@@ -1096,13 +1141,136 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
         {/* Right: Live A4 Print Preview */}
         <div
           className={cn(
-            'lg:col-span-6',
+            'min-w-0 lg:col-span-6',
             mobileTab === 'entry' && 'hidden lg:block'
           )}
         >
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-slate-200/70 p-3 sm:p-5 print:border-none print:bg-white print:p-0">
-            <ReportPrintTemplate ref={printRef} report={report} lab={lab} />
+          <div className="rounded-2xl border border-slate-200 bg-slate-200/70 p-2 sm:p-4 print:border-none print:bg-white print:p-0">
+            <div
+              ref={previewWrapRef}
+              className="print-unscaled-wrap w-full overflow-hidden print:overflow-visible"
+              style={
+                previewLayout.height
+                  ? { height: `${previewLayout.height}px` }
+                  : undefined
+              }
+            >
+              <div
+                ref={previewSheetWrapRef}
+                className="print-unscaled origin-top-left"
+                style={
+                  previewLayout.scale < 1
+                    ? {
+                        width: '794px',
+                        transform: `scale(${previewLayout.scale})`,
+                      }
+                    : undefined
+                }
+              >
+                <ReportPrintTemplate ref={printRef} report={report} lab={lab} />
+              </div>
+            </div>
           </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Action Bar */}
+      <div className="fixed bottom-[57px] left-0 right-0 z-20 border-t border-slate-200 bg-white/95 px-2.5 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur md:bottom-0 lg:hidden print:hidden">
+        <div className="mx-auto flex max-w-3xl items-center gap-1.5">
+          {isVerifiedLocked && isDirty && persistedReport && (
+            <button
+              type="button"
+              onClick={() => {
+                setReport(persistedReport);
+                setToast(null);
+              }}
+              title="Discard Edits"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={saving || (isVerifiedLocked && !isDirty)}
+            onClick={() => void handleSave(false)}
+            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-slate-900 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {saving
+                ? 'Saving...'
+                : isVerifiedLocked
+                ? 'Save New'
+                : 'Save'}
+            </span>
+          </button>
+
+          {canVerify && (
+            <button
+              type="button"
+              disabled={saving || (isVerifiedLocked && !isDirty)}
+              onClick={() => void handleSave(true)}
+              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <FileCheck2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {isVerifiedLocked
+                  ? isDirty
+                    ? 'Verify New'
+                    : 'Verified'
+                  : 'Verify'}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={!canExport}
+            title={
+              !pdfAllowed
+                ? 'Subscription expired — renew to print reports'
+                : canExport
+                ? 'Print A4 Report'
+                : 'Save and verify report first to print'
+            }
+            onClick={() => handleRequestPrint()}
+            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Printer className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Print</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={downloadingPdf || !canExport}
+            title={
+              !pdfAllowed
+                ? 'Subscription expired — renew to download PDF'
+                : canExport
+                ? 'Download PDF Report'
+                : 'Save and verify report first to download PDF'
+            }
+            onClick={() => void handleDownloadPdf(false)}
+            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {downloadingPdf ? '...' : 'PDF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={downloadingPdf || !canExport}
+            onClick={() => void handleDownloadPdf(true)}
+            className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+            title={canExport ? 'Share PDF' : 'Save and verify report first'}
+            aria-label="Share PDF"
+          >
+            <Share2 className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </div>

@@ -16,6 +16,7 @@ import {
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
 import { SampleLabLogo } from '@/components/reports/SampleLabLogo';
+import { FormSectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import {
   canUserManageLabSettings,
   canUserManageLabUsers,
@@ -45,8 +46,13 @@ export default function LabSettingsPage() {
   if (!form) {
     return (
       <AppShell requireRole="lab">
-        <div className="py-12 text-center text-sm text-slate-500">
-          Loading lab settings...
+        <div className="mx-auto max-w-4xl space-y-6">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-52" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <FormSectionSkeleton fields={6} />
+          <FormSectionSkeleton fields={4} />
         </div>
       </AppShell>
     );
