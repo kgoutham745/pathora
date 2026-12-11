@@ -36,6 +36,16 @@ body {
     display: none !important;
   }
 
+  .print-a4-wrap {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .print-a4-inner {
+    transform: none !important;
+    width: auto !important;
+  }
+
   .a4-sheet {
     box-shadow: none !important;
     border: none !important;

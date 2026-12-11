@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { MobileA4PreviewBox } from '@/components/reports/MobileA4PreviewBox';
 import { ReportPrintTemplate } from '@/components/reports/ReportPrintTemplate';
 import { SampleLabLogo } from '@/components/reports/SampleLabLogo';
 import { FormSectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
@@ -1004,9 +1005,12 @@ export default function LabSettingsPage() {
                 mobileTab === 'edit' && 'hidden lg:block'
               )}
             >
-              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-slate-200/70 p-2 sm:p-4 lg:sticky lg:top-20">
+              <MobileA4PreviewBox
+                triggerKey={{ mobileTab, form }}
+                className="lg:sticky lg:top-20"
+              >
                 <ReportPrintTemplate report={previewReport} lab={form} />
-              </div>
+              </MobileA4PreviewBox>
             </div>
           )}
         </div>

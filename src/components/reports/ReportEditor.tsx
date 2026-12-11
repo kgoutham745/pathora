@@ -50,6 +50,7 @@ import {
   saveTemplateOfflineFirst,
 } from '@/lib/offline/sync';
 import { cn, generateReportNumber } from '@/lib/utils';
+import { MobileA4PreviewBox } from './MobileA4PreviewBox';
 import { ReportPrintTemplate } from './ReportPrintTemplate';
 import { TestItemCard } from './TestItemCard';
 
@@ -777,36 +778,6 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
         </button>
       </div>
 
-      {/* Mobile View Switcher */}
-      <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden print:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileTab('entry')}
-          className={cn(
-            'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold',
-            mobileTab === 'entry'
-              ? 'bg-teal-700 text-white'
-              : 'text-slate-600'
-          )}
-        >
-          <PenLine className="h-3.5 w-3.5" />
-          Enter Results
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab('preview')}
-          className={cn(
-            'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold',
-            mobileTab === 'preview'
-              ? 'bg-teal-700 text-white'
-              : 'text-slate-600'
-          )}
-        >
-          <Eye className="h-3.5 w-3.5" />
-          A4 Preview
-        </button>
-      </div>
-
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Entry Workspace */}
         <div
@@ -1205,9 +1176,9 @@ export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
             mobileTab === 'entry' && 'hidden lg:block'
           )}
         >
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-slate-200/70 p-2 sm:p-5 print:border-none print:bg-white print:p-0">
+          <MobileA4PreviewBox triggerKey={{ mobileTab, report }}>
             <ReportPrintTemplate ref={printRef} report={report} lab={lab} />
-          </div>
+          </MobileA4PreviewBox>
         </div>
       </div>
 
