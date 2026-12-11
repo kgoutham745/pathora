@@ -125,8 +125,8 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // User is authenticated — check role on protected pages or /login
-  if (isProtectedPage(pathname) || pathname === '/login') {
+  // User is authenticated — check role on protected pages, /, or /login
+  if (isProtectedPage(pathname) || pathname === '/' || pathname === '/login') {
     const { data: profile } = await supabase
       .from('profiles')
       .select('role, is_active')
@@ -135,7 +135,7 @@ export async function updateSession(request: NextRequest) {
 
     const role = profile?.role;
 
-    if (pathname === '/login') {
+    if (pathname === '/' || pathname === '/login') {
       return redirectWithCookies(
         request,
         supabaseResponse,

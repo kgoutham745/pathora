@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
@@ -84,9 +84,19 @@ export function SignInCard({ nextPath, compactHeader = false }: SignInCardProps)
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
 
+  useEffect(() => {
+    router.prefetch('/dashboard');
+  }, [router]);
+
   const getSafeNext = (role?: string) => {
     const defaultTarget = role === 'super_admin' ? '/admin' : '/dashboard';
-    if (!nextPath || !nextPath.startsWith('/') || nextPath.startsWith('//')) {
+    if (
+      !nextPath ||
+      !nextPath.startsWith('/') ||
+      nextPath.startsWith('//') ||
+      nextPath === '/' ||
+      nextPath === '/login'
+    ) {
       return defaultTarget;
     }
     if (nextPath.startsWith('/admin') && role !== 'super_admin') {
@@ -117,7 +127,7 @@ export function SignInCard({ nextPath, compactHeader = false }: SignInCardProps)
       await refreshContext();
       startedNavigation = true;
       setNavigating(true);
-      router.push(getSafeNext(offlineSession.profile.role));
+      router.replace(getSafeNext(offlineSession.profile.role));
     };
 
     try {
@@ -241,7 +251,7 @@ export function SignInCard({ nextPath, compactHeader = false }: SignInCardProps)
       await refreshContext();
       startedNavigation = true;
       setNavigating(true);
-      router.push(getSafeNext(userProfile.role));
+      router.replace(getSafeNext(userProfile.role));
     } catch (err) {
       setError(
         extractErrorMessage(
