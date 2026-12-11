@@ -126,7 +126,7 @@ export const ReportPrintTemplate = React.forwardRef<
           : '"Times New Roman", Times, Georgia, serif',
       }}
       className={cn(
-        'a4-sheet mx-auto flex min-h-[297mm] w-full max-w-[210mm] flex-col justify-between bg-white text-black shadow-md ring-1 ring-slate-200',
+        'a4-sheet mx-auto flex min-h-[297mm] w-[210mm] lg:w-full lg:max-w-[210mm] flex-col justify-between bg-white text-black shadow-md ring-1 ring-slate-200',
         fontSizeClass
       )}
     >
@@ -231,7 +231,7 @@ export const ReportPrintTemplate = React.forwardRef<
 
         {/* Patient & Sample Metadata + Top-Right QR Code */}
         <section className="mt-4 mb-2.5 flex items-start justify-between gap-2 border-b border-black pb-2.5 text-[9pt] leading-[1.35]">
-          <div className="grid flex-1 grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2">
+          <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-0.5">
             <div className="space-y-0.5">
               <div className="flex">
                 <span className="w-[74px] shrink-0">Regn Date</span>

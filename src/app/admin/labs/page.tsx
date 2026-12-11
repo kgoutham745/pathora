@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { ListRowsSkeleton } from '@/components/ui/Skeleton';
 import {
   DEFAULT_LAB_SETTINGS,
   DEFAULT_TEMPLATE_CONFIG,
@@ -276,9 +277,7 @@ export default function AdminLabsPage() {
                   </h2>
 
                   {loading ? (
-                    <p className="py-8 text-center text-sm text-slate-500">
-                      Loading labs...
-                    </p>
+                    <ListRowsSkeleton rows={5} />
                   ) : labs.length === 0 ? (
                     <p className="py-8 text-center text-sm text-slate-500">
                       No labs registered yet.

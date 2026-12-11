@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { ListRowsSkeleton } from '@/components/ui/Skeleton';
 import { isRootSuperAdmin } from '@/lib/pathology/permissions';
+import { getMemoryCache, setMemoryCache } from '@/lib/cache/memory-cache';
 import { UserProfile } from '@/types/pathology';
 import { DEMO_PROFILES } from '@/lib/demo/sandbox';
 import {
@@ -28,8 +30,11 @@ export default function AdminAppAdminsPage() {
   const isDisabled = profile ? !profile.isActive : false;
   const isRootAdmin = isRootSuperAdmin(profile);
 
-  const [appAdmins, setAppAdmins] = useState<UserProfile[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialAdmins = getMemoryCache<UserProfile[]>('appAdmins');
+  const [appAdmins, setAppAdmins] = useState<UserProfile[]>(
+    () => initialAdmins ?? []
+  );
+  const [loading, setLoading] = useState(() => !initialAdmins);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -49,7 +54,10 @@ export default function AdminAppAdminsPage() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const cached = getMemoryCache<UserProfile[]>('appAdmins');
+    if (!cached) {
+      setLoading(true);
+    }
     try {
       if (!supabaseConfigured) {
         const stored = localStorage.getItem('pathora_demo_admins');
@@ -57,13 +65,16 @@ export default function AdminAppAdminsPage() {
           ? JSON.parse(stored)
           : [DEMO_PROFILES.super_admin];
         setAppAdmins(parsed);
+        setMemoryCache('appAdmins', parsed);
         return;
       }
 
       const res = await fetch('/api/admin/users?scope=admins');
       const data = await res.json();
       if (res.ok) {
-        setAppAdmins(data.users ?? []);
+        const next = data.users ?? [];
+        setAppAdmins(next);
+        setMemoryCache('appAdmins', next);
       }
     } finally {
       setLoading(false);
@@ -347,9 +358,7 @@ export default function AdminAppAdminsPage() {
               )}
 
               {loading ? (
-                <p className="py-6 text-center text-sm text-slate-500">
-                  Loading app admins...
-                </p>
+                <ListRowsSkeleton rows={4} />
               ) : (
                 <div className="divide-y divide-slate-100">
                   {appAdmins.map((adm) => {

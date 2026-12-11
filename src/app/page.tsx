@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {
   ArrowRight,
+  CheckCircle2,
   FlaskConical,
   Printer,
   QrCode,
@@ -11,9 +12,10 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { SignInCard } from '@/components/auth/SignInCard';
 
 export default function HomePage() {
-  const { profile } = useAppContext();
+  const { profile, lab, loading } = useAppContext();
 
   const workspaceHref = profile
     ? profile.role === 'super_admin'
@@ -37,34 +39,92 @@ export default function HomePage() {
             </div>
           </div>
 
-          <Link
-            href={workspaceHref}
-            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
-          >
-            {profile ? 'Open Workspace' : 'Sign In'}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          {profile && (
+            <Link
+              href={workspaceHref}
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
+            >
+              Open Workspace
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-20">
-        <div className="mx-auto max-w-3xl text-center">
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-            Fast, Offline-Ready Pathology Lab Report Generation
-          </h1>
-          <p className="mt-4 text-base text-slate-600 sm:text-lg">
-            Built for diagnostic technicians, pathologists, and multi-lab administrators.
-            Generate CBC, LFT, KFT, Lipid, Thyroid, Serology, Urine, Microbiology &amp;
-            Histopathology reports in seconds with auto-calculated formulas and QR verification.
-          </p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link
-              href={workspaceHref}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
-            >
-              {profile ? 'Go to Dashboard' : 'Login to Lab Portal'}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
+        {/* Hero Overview + Side-by-Side Sign In */}
+        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+          <div className="lg:col-span-7">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+              <WifiOff className="h-3.5 w-3.5" />
+              Online &amp; Full Offline Lab PWA
+            </span>
+            <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+              Fast, Offline-Ready Pathology Lab Report Generation
+            </h1>
+            <p className="mt-4 text-base text-slate-600 sm:text-lg">
+              Built for diagnostic technicians, pathologists, and multi-lab
+              administrators. Generate CBC, LFT, KFT, Lipid, Thyroid, Serology,
+              Urine, Microbiology &amp; Histopathology reports in seconds with
+              auto-calculated formulas and QR verification.
+            </p>
+
+            <ul className="mt-6 grid gap-2.5 text-sm text-slate-700 sm:grid-cols-2">
+              {[
+                'A4 Letterhead & Pre-Printed Modes',
+                'Works Offline — Auto-Syncs Online',
+                'Privacy-Masked QR Verification',
+                'Custom Panels & Auto Calculations',
+              ].map((point) => (
+                <li key={point} className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-700" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="lg:col-span-5">
+            {loading ? (
+              <div className="w-full space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-md sm:p-7">
+                <div className="h-6 w-40 animate-pulse rounded-lg bg-slate-200" />
+                <div className="h-4 w-60 animate-pulse rounded bg-slate-100" />
+                <div className="h-10 w-full animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-10 w-full animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-10 w-full animate-pulse rounded-xl bg-slate-200" />
+              </div>
+            ) : profile ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-md sm:p-7">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                    <ShieldCheck className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-base font-bold text-slate-900">
+                      {profile.fullName}
+                    </div>
+                    <div className="truncate text-xs text-slate-500">
+                      {profile.role === 'super_admin'
+                        ? 'Platform Super Admin'
+                        : lab?.name || profile.email}
+                    </div>
+                  </div>
+                </div>
+                <p className="mt-4 text-sm text-slate-600">
+                  Your session is active. Jump directly to your workspace to
+                  create, verify, and export lab reports.
+                </p>
+                <Link
+                  href={workspaceHref}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
+                >
+                  <span>Go to Dashboard</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            ) : (
+              <SignInCard />
+            )}
           </div>
         </div>
 
@@ -78,7 +138,7 @@ export default function HomePage() {
             {
               icon: WifiOff,
               title: 'Online + Offline Sync',
-              desc: 'Syncs with Supabase when online and caches templates, branding & reports in IndexedDB so lab printing never stops during internet outages.',
+              desc: 'Syncs with Supabase when online and caches credentials, templates, branding & reports in IndexedDB so lab reporting never stops offline.',
             },
             {
               icon: Printer,

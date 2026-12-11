@@ -11,15 +11,19 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { ListRowsSkeleton } from '@/components/ui/Skeleton';
 import { canUserManageLabUsers } from '@/lib/pathology/permissions';
+import { getMemoryCache, setMemoryCache } from '@/lib/cache/memory-cache';
 import { UserProfile } from '@/types/pathology';
 import { DEMO_PROFILES } from '@/lib/demo/sandbox';
 import { cn } from '@/lib/utils';
 
 export default function LabUsersPage() {
   const { profile, lab, supabaseConfigured } = useAppContext();
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = lab?.id ? `labUsers:${lab.id}` : '';
+  const initialUsers = cacheKey ? getMemoryCache<UserProfile[]>(cacheKey) : undefined;
+  const [users, setUsers] = useState<UserProfile[]>(() => initialUsers ?? []);
+  const [loading, setLoading] = useState(() => !initialUsers);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -33,26 +37,35 @@ export default function LabUsersPage() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const cached = getMemoryCache<UserProfile[]>(`labUsers:${lab.id}`);
+    if (!cached) {
+      setLoading(true);
+    }
     try {
       if (!supabaseConfigured) {
         const stored = localStorage.getItem('pathora_demo_users');
         const all: UserProfile[] = stored
           ? JSON.parse(stored)
           : [DEMO_PROFILES.pathologist, DEMO_PROFILES.technician];
-        setUsers(all.filter((u) => u.labId === lab.id));
+        const filtered = all.filter((u) => u.labId === lab.id);
+        setUsers(filtered);
+        setMemoryCache(`labUsers:${lab.id}`, filtered);
         return;
       }
 
       const res = await fetch('/api/lab/users');
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load team users');
-      setUsers(data.users ?? []);
+      const nextUsers = data.users ?? [];
+      setUsers(nextUsers);
+      setMemoryCache(`labUsers:${lab.id}`, nextUsers);
     } catch (err) {
-      setMsg({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Unable to fetch lab users',
-      });
+      if (!cached) {
+        setMsg({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Unable to fetch lab users',
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -179,9 +192,7 @@ export default function LabUsersPage() {
               </div>
 
               {loading ? (
-                <p className="p-6 text-center text-sm text-slate-500">
-                  Loading team members...
-                </p>
+                <ListRowsSkeleton rows={5} />
               ) : users.length === 0 ? (
                 <p className="p-6 text-center text-sm text-slate-500">
                   No users found in this lab.

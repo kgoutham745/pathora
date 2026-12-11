@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { ListRowsSkeleton } from '@/components/ui/Skeleton';
 import { UserProfile } from '@/types/pathology';
+import { getMemoryCache, setMemoryCache } from '@/lib/cache/memory-cache';
 import { DEMO_PROFILES } from '@/lib/demo/sandbox';
 import {
   AdminDisabledBanner,
@@ -65,20 +67,31 @@ export default function AdminLabUsersPage() {
   const loadUsersForLab = useCallback(
     async (labId: string) => {
       if (isDisabled) return;
-      setLoadingUsers(true);
+      const cacheKey = `adminUsers:${labId}`;
+      const cached = getMemoryCache<UserProfile[]>(cacheKey);
+      if (cached) {
+        setLabUsers(cached);
+        setLoadingUsers(false);
+      } else {
+        setLoadingUsers(true);
+      }
       try {
         if (!supabaseConfigured) {
           const stored = localStorage.getItem('pathora_demo_users');
           const all: UserProfile[] = stored
             ? JSON.parse(stored)
             : [DEMO_PROFILES.pathologist, DEMO_PROFILES.technician];
-          setLabUsers(all.filter((u) => u.labId === labId));
+          const next = all.filter((u) => u.labId === labId);
+          setLabUsers(next);
+          setMemoryCache(cacheKey, next);
           return;
         }
         const res = await fetch(`/api/admin/users?labId=${labId}`);
         const data = await res.json();
         if (res.ok) {
-          setLabUsers(data.users ?? []);
+          const next = data.users ?? [];
+          setLabUsers(next);
+          setMemoryCache(cacheKey, next);
         }
       } finally {
         setLoadingUsers(false);
@@ -447,9 +460,7 @@ export default function AdminLabUsersPage() {
                 </form>
 
                 {loadingUsers ? (
-                  <p className="py-6 text-center text-sm text-slate-500">
-                    Loading lab users...
-                  </p>
+                  <ListRowsSkeleton rows={5} />
                 ) : filteredUsers.length === 0 ? (
                   <p className="py-6 text-center text-sm text-slate-500">
                     No matching users in this lab.

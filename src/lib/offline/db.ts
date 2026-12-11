@@ -19,6 +19,16 @@ export interface CachedAsset {
   updatedAt: string;
 }
 
+export interface OfflineAccountRecord {
+  email: string;
+  userId: string;
+  salt: string;
+  passwordHash: string;
+  profile: UserProfile;
+  lab: LabRecord | null;
+  updatedAt: string;
+}
+
 export interface OutboxMutation {
   id?: number;
   entityId: string;
@@ -34,6 +44,7 @@ export class PathoraOfflineDB extends Dexie {
   testTemplates!: Table<TestTemplate, string>;
   reports!: Table<LabReport, string>;
   assets!: Table<CachedAsset, string>;
+  offlineAccounts!: Table<OfflineAccountRecord, string>;
   outbox!: Table<OutboxMutation, number>;
 
   constructor() {
@@ -43,6 +54,14 @@ export class PathoraOfflineDB extends Dexie {
       testTemplates: 'id, labId, department, code, name',
       reports: 'id, labId, reportNumber, verificationToken, status, createdAt, patientPhone',
       assets: 'url',
+      outbox: '++id, entityId, type, createdAt',
+    });
+    this.version(2).stores({
+      labContext: 'key',
+      testTemplates: 'id, labId, department, code, name',
+      reports: 'id, labId, reportNumber, verificationToken, status, createdAt, patientPhone',
+      assets: 'url',
+      offlineAccounts: 'email, userId, updatedAt',
       outbox: '++id, entityId, type, createdAt',
     });
   }
