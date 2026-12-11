@@ -1,12 +1,13 @@
 'use client';
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
   FlaskConical,
+  Loader2,
   Printer,
   QrCode,
   ShieldCheck,
@@ -16,16 +17,41 @@ import {
 import { useAppContext } from '@/components/providers/AppProvider';
 import { SignInCard } from '@/components/auth/SignInCard';
 
+function resolveHomeDestination(
+  role?: string | null,
+  nextParam?: string | null
+): string {
+  const defaultTarget = role === 'super_admin' ? '/admin' : '/dashboard';
+  if (
+    !nextParam ||
+    !nextParam.startsWith('/') ||
+    nextParam.startsWith('//') ||
+    nextParam === '/' ||
+    nextParam === '/login'
+  ) {
+    return defaultTarget;
+  }
+  if (nextParam.startsWith('/admin') && role !== 'super_admin') {
+    return '/dashboard';
+  }
+  if (!nextParam.startsWith('/admin') && role === 'super_admin') {
+    return '/admin';
+  }
+  return nextParam;
+}
+
 function HomeContent() {
-  const { profile, lab, loading } = useAppContext();
+  const { profile, loading } = useAppContext();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get('next');
 
-  const workspaceHref = profile
-    ? profile.role === 'super_admin'
-      ? '/admin'
-      : '/dashboard'
-    : '/';
+  const workspaceHref = resolveHomeDestination(profile?.role, nextParam);
+
+  useEffect(() => {
+    if (loading || !profile) return;
+    router.replace(workspaceHref);
+  }, [loading, profile, router, workspaceHref]);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-teal-50/70 via-white to-slate-50">
@@ -55,10 +81,10 @@ function HomeContent() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
-        {/* Hero Overview + Side-by-Side Sign In */}
-        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          <div className="lg:col-span-7">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-12">
+        {/* Sign-In at Top (mobile-first & right column desktop) + Hero Overview */}
+        <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          <div className="order-2 lg:order-1 lg:col-span-7">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
               <WifiOff className="h-3.5 w-3.5" />
               Online &amp; Full Offline Lab PWA
@@ -88,7 +114,7 @@ function HomeContent() {
             </ul>
           </div>
 
-          <div className="lg:col-span-5">
+          <div className="order-1 lg:order-2 lg:col-span-5">
             {loading ? (
               <div className="w-full space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-md sm:p-7">
                 <div className="h-6 w-40 animate-pulse rounded-lg bg-slate-200" />
@@ -100,29 +126,21 @@ function HomeContent() {
             ) : profile ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-md sm:p-7">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-                    <ShieldCheck className="h-6 w-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-base font-bold text-slate-900">
-                      {profile.fullName}
+                  <Loader2 className="h-5 w-5 animate-spin text-teal-700" />
+                  <div>
+                    <div className="text-base font-bold text-slate-900">
+                      Opening Overview...
                     </div>
-                    <div className="truncate text-xs text-slate-500">
-                      {profile.role === 'super_admin'
-                        ? 'Platform Super Admin'
-                        : lab?.name || profile.email}
+                    <div className="text-xs text-slate-500">
+                      Redirecting {profile.fullName} to your workspace
                     </div>
                   </div>
                 </div>
-                <p className="mt-4 text-sm text-slate-600">
-                  Your session is active. Jump directly to your workspace to
-                  create, verify, and export lab reports.
-                </p>
                 <Link
                   href={workspaceHref}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
                 >
-                  <span>Go to Dashboard</span>
+                  <span>Go to Overview</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
