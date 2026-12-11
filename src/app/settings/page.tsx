@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
+  Eye,
   Image as ImageIcon,
   LayoutTemplate,
   Lock,
+  PenLine,
   QrCode,
   Save,
   Signature,
@@ -15,6 +17,8 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAppContext } from '@/components/providers/AppProvider';
+import { A4PreviewScaler } from '@/components/reports/A4PreviewScaler';
+import { ReportPrintTemplate } from '@/components/reports/ReportPrintTemplate';
 import { SampleLabLogo } from '@/components/reports/SampleLabLogo';
 import { FormSectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import {
@@ -25,6 +29,7 @@ import {
   DEFAULT_LAB_SETTINGS,
   DEFAULT_TEMPLATE_CONFIG,
   LabRecord,
+  LabReport,
 } from '@/types/pathology';
 import {
   saveLabSettingsOfflineFirst,
@@ -32,16 +37,102 @@ import {
 } from '@/lib/offline/sync';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { getOfflineDB } from '@/lib/offline/db';
+import { cn } from '@/lib/utils';
 
 export default function LabSettingsPage() {
   const { lab, profile, setLabLocal, isOnline } = useAppContext();
   const [form, setForm] = useState<LabRecord | null>(lab);
+  const [mobileTab, setMobileTab] = useState<'edit' | 'preview'>('edit');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
     if (lab) setForm(lab);
   }, [lab]);
+
+  const previewReport = useMemo<LabReport | null>(() => {
+    if (!form) return null;
+    const nowIso = new Date().toISOString();
+    const prefix = form.settings?.reportPrefix || 'PATH';
+    return {
+      id: 'settings-preview',
+      labId: form.id,
+      reportNumber: `${prefix}-PREVIEW-001`,
+      verificationToken: 'preview-verification-token',
+      patientName: 'Rajesh Kumar',
+      patientAge: 34,
+      ageUnit: 'years',
+      patientSex: 'male',
+      patientPhone: '9876543210',
+      referredBy: 'Dr. S. Sharma',
+      registeredAt: nowIso,
+      sampleCollectedAt: nowIso,
+      reportedAt: nowIso,
+      verifiedAt: nowIso,
+      verifiedByName: form.settings?.pathologistName || 'Dr. Pathologist',
+      status: 'verified',
+      useLetterhead: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      items: [
+        {
+          id: 'preview-item-1',
+          templateId: 'master-cbc',
+          testName: 'Complete Blood Count (CBC)',
+          testCode: 'CBC',
+          department: 'Hematology',
+          sampleType: 'EDTA Whole Blood',
+          method: 'Automated Cell Counter',
+          notes: '',
+          sortOrder: 1,
+          values: { hb: '14.2', wbc: '7200', platelets: '245000' },
+          parameters: [
+            {
+              id: 'p-hb',
+              key: 'hb',
+              name: 'Hemoglobin (Hb)',
+              inputType: 'numeric',
+              unit: 'g/dL',
+              decimals: 1,
+              sortOrder: 1,
+              referenceRanges: [
+                { sex: 'male', min: 13.0, max: 17.0, displayText: '13.0 - 17.0' },
+              ],
+            },
+            {
+              id: 'p-wbc',
+              key: 'wbc',
+              name: 'Total Leucocyte Count (WBC)',
+              inputType: 'numeric',
+              unit: 'cells/cu.mm',
+              decimals: 0,
+              sortOrder: 2,
+              referenceRanges: [
+                { sex: 'all', min: 4000, max: 11000, displayText: '4000 - 11000' },
+              ],
+            },
+            {
+              id: 'p-plt',
+              key: 'platelets',
+              name: 'Platelet Count',
+              inputType: 'numeric',
+              unit: 'cells/cu.mm',
+              decimals: 0,
+              sortOrder: 3,
+              referenceRanges: [
+                {
+                  sex: 'all',
+                  min: 150000,
+                  max: 450000,
+                  displayText: '150000 - 450000',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  }, [form]);
 
   if (!form) {
     return (
@@ -185,7 +276,44 @@ export default function LabSettingsPage() {
           </div>
         )}
 
-        <fieldset disabled={!canManageSettings} className="grid gap-6 lg:grid-cols-2">
+        {/* Top Mobile Edit / A4 Preview Switcher */}
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileTab('edit')}
+            className={cn(
+              'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold',
+              mobileTab === 'edit'
+                ? 'bg-teal-700 text-white'
+                : 'text-slate-600'
+            )}
+          >
+            <PenLine className="h-3.5 w-3.5" />
+            Lab Settings
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('preview')}
+            className={cn(
+              'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold',
+              mobileTab === 'preview'
+                ? 'bg-teal-700 text-white'
+                : 'text-slate-600'
+            )}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            A4 Preview
+          </button>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div
+            className={cn(
+              'min-w-0 lg:col-span-7',
+              mobileTab === 'preview' && 'hidden lg:block'
+            )}
+          >
+            <fieldset disabled={!canManageSettings} className="grid gap-6">
           {/* Lab Identity & Logo */}
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
@@ -867,7 +995,24 @@ export default function LabSettingsPage() {
               />
             </div>
           </div>
-        </fieldset>
+            </fieldset>
+          </div>
+
+          {previewReport && (
+            <div
+              className={cn(
+                'min-w-0 lg:col-span-5',
+                mobileTab === 'edit' && 'hidden lg:block'
+              )}
+            >
+              <div className="lg:sticky lg:top-20">
+                <A4PreviewScaler triggerKey={{ mobileTab, form }}>
+                  <ReportPrintTemplate report={previewReport} lab={form} />
+                </A4PreviewScaler>
+              </div>
+            </div>
+          )}
+        </div>
       </form>
     </AppShell>
   );

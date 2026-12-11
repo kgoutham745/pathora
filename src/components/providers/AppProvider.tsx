@@ -26,6 +26,7 @@ interface AppContextValue {
   isOnline: boolean;
   isSyncing: boolean;
   pendingSyncCount: number;
+  lastSyncedAt: string | null;
   supabaseConfigured: boolean;
   refreshContext: () => Promise<void>;
   refreshPendingCount: () => Promise<void>;
@@ -33,6 +34,8 @@ interface AppContextValue {
   syncNow: () => Promise<void>;
   signOut: () => Promise<void>;
 }
+
+const LAST_SYNCED_STORAGE_KEY = 'pathora_last_synced_at';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -43,7 +46,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isOnline, setIsOnline] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const supabaseConfigured = isSupabaseConfigured();
+
+  const markSyncedNow = useCallback(() => {
+    const iso = new Date().toISOString();
+    setLastSyncedAt(iso);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(LAST_SYNCED_STORAGE_KEY, iso);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const refreshPendingCount = useCallback(async () => {
     try {
@@ -59,10 +75,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const result = await trySyncOutbox();
       setPendingSyncCount(result.remaining);
+      if (
+        result.remaining === 0 &&
+        (typeof navigator === 'undefined' || navigator.onLine)
+      ) {
+        markSyncedNow();
+      }
     } finally {
       setIsSyncing(false);
     }
-  }, []);
+  }, [markSyncedNow]);
 
   const refreshContext = useCallback(async () => {
     setLoading(true);
@@ -78,6 +100,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (fresh) {
           setProfile(fresh.profile);
           setLab(fresh.lab);
+          const remaining = await getPendingOutboxCount();
+          if (remaining === 0) {
+            markSyncedNow();
+          }
         } else if (!cached) {
           setProfile(null);
           setLab(null);
@@ -87,7 +113,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [refreshPendingCount, supabaseConfigured]);
+  }, [markSyncedNow, refreshPendingCount, supabaseConfigured]);
 
   const setLabLocal = useCallback(
     async (nextLab: LabRecord) => {
@@ -122,6 +148,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return;
 
     setIsOnline(navigator.onLine);
+    try {
+      const storedSync = localStorage.getItem(LAST_SYNCED_STORAGE_KEY);
+      if (storedSync) setLastSyncedAt(storedSync);
+    } catch {
+      // Ignore storage errors
+    }
     void refreshContext();
 
     if ('serviceWorker' in navigator) {
@@ -162,6 +194,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isOnline,
         isSyncing,
         pendingSyncCount,
+        lastSyncedAt,
         supabaseConfigured,
         refreshContext,
         refreshPendingCount,

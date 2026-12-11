@@ -11,6 +11,8 @@ import { LabReport } from '@/types/pathology';
 function NewReportContent() {
   const searchParams = useSearchParams();
   const reportId = searchParams.get('id');
+  const initialTab =
+    searchParams.get('view') === 'preview' ? 'preview' : undefined;
   const [loadedReport, setLoadedReport] = useState<LabReport | null>(null);
   const [loading, setLoading] = useState(Boolean(reportId));
   const [notFound, setNotFound] = useState(false);
@@ -55,8 +57,9 @@ function NewReportContent() {
 
   return (
     <ReportEditor
-      key={loadedReport?.id || 'new'}
+      key={`${loadedReport?.id || 'new'}-${initialTab ?? 'auto'}`}
       initialReport={loadedReport}
+      initialTab={initialTab}
     />
   );
 }

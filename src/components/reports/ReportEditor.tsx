@@ -7,6 +7,8 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Download,
   Eye,
@@ -48,6 +50,7 @@ import {
   saveTemplateOfflineFirst,
 } from '@/lib/offline/sync';
 import { cn, generateReportNumber } from '@/lib/utils';
+import { A4PreviewScaler } from './A4PreviewScaler';
 import { ReportPrintTemplate } from './ReportPrintTemplate';
 import { TestItemCard } from './TestItemCard';
 
@@ -62,25 +65,25 @@ function toDateTimeLocalValue(iso?: string): string {
 
 interface ReportEditorProps {
   initialReport?: LabReport | null;
+  initialTab?: 'entry' | 'preview';
 }
 
-export function ReportEditor({ initialReport }: ReportEditorProps) {
+export function ReportEditor({ initialReport, initialTab }: ReportEditorProps) {
   const { lab, profile, isOnline, refreshPendingCount } = useAppContext();
   const router = useRouter();
   const printRef = useRef<HTMLDivElement>(null);
-  const previewWrapRef = useRef<HTMLDivElement>(null);
-  const previewSheetWrapRef = useRef<HTMLDivElement>(null);
-  const [previewLayout, setPreviewLayout] = useState<{
-    scale: number;
-    height: number | null;
-  }>({ scale: 1, height: null });
 
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [thisMonthReportCount, setThisMonthReportCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
-  const [mobileTab, setMobileTab] = useState<'entry' | 'preview'>('entry');
+  const [mobileTab, setMobileTab] = useState<'entry' | 'preview'>(
+    () =>
+      initialTab ??
+      (initialReport?.status === 'verified' ? 'preview' : 'entry')
+  );
+  const [showOptionalPatient, setShowOptionalPatient] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(
@@ -161,32 +164,6 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       setRecentIds(merged.slice(0, 8));
     });
   }, [lab?.id]);
-
-  useEffect(() => {
-    const wrap = previewWrapRef.current;
-    const sheet = previewSheetWrapRef.current;
-    if (!wrap || !sheet) return;
-
-    const A4_WIDTH_PX = 794; // 210mm at 96dpi
-    const updatePreviewScale = () => {
-      const availWidth = wrap.clientWidth;
-      if (availWidth <= 0) return;
-      const scale =
-        availWidth < A4_WIDTH_PX ? Math.max(0.28, availWidth / A4_WIDTH_PX) : 1;
-      const rawHeight = sheet.offsetHeight;
-      setPreviewLayout({
-        scale,
-        height: scale < 1 && rawHeight > 0 ? Math.ceil(rawHeight * scale) : null,
-      });
-    };
-
-    updatePreviewScale();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updatePreviewScale);
-    observer.observe(wrap);
-    observer.observe(sheet);
-    return () => observer.disconnect();
-  }, [mobileTab, report]);
 
   const recordRecentTemplateIds = (ids: string[]) => {
     if (!lab?.id || ids.length === 0) return;
@@ -504,7 +481,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     if (!canExport) {
       setToast({
         type: 'err',
-        text: 'Report must be saved and verified with no unsaved edits before printing.',
+        text: 'Verify the report first to perform this action (Print A4).',
       });
       return;
     }
@@ -529,7 +506,9 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     if (!canExport) {
       setToast({
         type: 'err',
-        text: 'Report must be saved and verified with no unsaved edits before downloading PDF.',
+        text: share
+          ? 'Verify the report first to share the PDF.'
+          : 'Verify the report first to download the PDF.',
       });
       return;
     }
@@ -596,8 +575,47 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
     );
   }
 
+  const optionalSummary = [
+    report.patientHeight?.trim(),
+    report.patientWeight?.trim(),
+    report.patientPhone?.trim(),
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  const modeSwitcherBar = (
+    <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden print:hidden">
+      <button
+        type="button"
+        onClick={() => setMobileTab('entry')}
+        className={cn(
+          'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold',
+          mobileTab === 'entry'
+            ? 'bg-teal-700 text-white'
+            : 'text-slate-600'
+        )}
+      >
+        <PenLine className="h-3.5 w-3.5" />
+        Enter Details
+      </button>
+      <button
+        type="button"
+        onClick={() => setMobileTab('preview')}
+        className={cn(
+          'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold',
+          mobileTab === 'preview'
+            ? 'bg-teal-700 text-white'
+            : 'text-slate-600'
+        )}
+      >
+        <Eye className="h-3.5 w-3.5" />
+        A4 Preview
+      </button>
+    </div>
+  );
+
   return (
-    <div className="space-y-4 pb-24 lg:pb-0 print:pb-0">
+    <div className="space-y-4 pb-32 lg:pb-0 print:pb-0">
       {monthlyQuotaExceeded && lab && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 print:hidden">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
@@ -609,43 +627,45 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
         </div>
       )}
 
-      {/* Top Action Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between print:hidden">
-        <div>
-          <div className="hidden flex-wrap items-center gap-2 lg:flex">
-            <h1 className="text-lg font-bold text-slate-900">
-              {persistedReport ? `Report ${persistedReport.reportNumber}` : 'New Lab Report'}
-            </h1>
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase',
-                isVerifiedLocked && isDirty
-                  ? 'bg-amber-100 text-amber-800'
-                  : report.status === 'verified'
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : report.status === 'entered'
-                  ? 'bg-sky-100 text-sky-800'
-                  : 'bg-slate-100 text-slate-700'
-              )}
-            >
-              {isVerifiedLocked && !isDirty && <Lock className="h-3 w-3" />}
-              {isVerifiedLocked && isDirty
-                ? 'Modified Copy (Unsaved)'
-                : report.status}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500">
+      {(!pdfAllowed || isVerifiedLocked) && (
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600 shadow-sm print:hidden">
+          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          <span>
             {!pdfAllowed
               ? 'Lab subscription expired — you can view and edit records, but PDF & printing require renewal.'
               : isVerifiedLocked && isDirty
-              ? `Original ${persistedReport.reportNumber} is verified & locked. Saving will create a new separate report.`
-              : isVerifiedLocked
-              ? 'Verified report is locked. Editing any field and saving will create a new separate report.'
-              : 'Save & verify this report to enable Print A4 and PDF download.'}
-          </p>
+              ? `Original ${persistedReport?.reportNumber} is verified & locked. Saving will create a new separate report.`
+              : 'Verified report is locked. Editing any field and saving will create a new separate report.'}
+          </span>
+        </div>
+      )}
+
+      {/* Desktop Action Bar */}
+      <div className="hidden flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex lg:flex-row lg:items-center lg:justify-between print:hidden">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-lg font-bold text-slate-900">
+            {persistedReport ? `Report ${persistedReport.reportNumber}` : 'New Lab Report'}
+          </h1>
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase',
+              isVerifiedLocked && isDirty
+                ? 'bg-amber-100 text-amber-800'
+                : report.status === 'verified'
+                ? 'bg-emerald-100 text-emerald-800'
+                : report.status === 'entered'
+                ? 'bg-sky-100 text-sky-800'
+                : 'bg-slate-100 text-slate-700'
+            )}
+          >
+            {isVerifiedLocked && !isDirty && <Lock className="h-3 w-3" />}
+            {isVerifiedLocked && isDirty
+              ? 'Modified Copy (Unsaved)'
+              : report.status}
+          </span>
         </div>
 
-        <div className="hidden flex-wrap items-center gap-2 lg:flex">
+        <div className="flex flex-wrap items-center gap-2">
           {isVerifiedLocked && isDirty && persistedReport && (
             <button
               type="button"
@@ -692,16 +712,18 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           <button
             type="button"
-            disabled={!canExport}
             title={
               !pdfAllowed
                 ? 'Subscription expired — renew to print reports'
                 : canExport
                 ? 'Print A4 Report'
-                : 'Save and verify report first to print'
+                : 'Verify the report first to print'
             }
             onClick={() => handleRequestPrint()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50',
+              !canExport && 'opacity-55'
+            )}
           >
             <Printer className="h-3.5 w-3.5" />
             Print A4
@@ -709,29 +731,22 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
 
           <button
             type="button"
-            disabled={downloadingPdf || !canExport}
+            disabled={downloadingPdf}
             title={
               !pdfAllowed
                 ? 'Subscription expired — renew to download PDF'
                 : canExport
                 ? 'Download PDF Report'
-                : 'Save and verify report first to download PDF'
+                : 'Verify the report first to download PDF'
             }
             onClick={() => void handleDownloadPdf(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50',
+              !canExport && 'opacity-55'
+            )}
           >
             <Download className="h-3.5 w-3.5" />
             {downloadingPdf ? 'Building PDF...' : 'PDF'}
-          </button>
-
-          <button
-            type="button"
-            disabled={downloadingPdf || !canExport}
-            onClick={() => void handleDownloadPdf(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 sm:hidden"
-            title={canExport ? 'Share PDF' : 'Save and verify report first'}
-          >
-            <Share2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
@@ -739,20 +754,33 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
       {toast && (
         <div
           className={cn(
-            'flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm print:hidden',
+            'flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm print:hidden',
             toast.type === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-rose-200 bg-rose-50 text-rose-800'
           )}
         >
-          {toast.type === 'ok' ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-          ) : (
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-          )}
-          <span>{toast.text}</span>
+          <div className="flex items-center gap-2">
+            {toast.type === 'ok' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+            )}
+            <span>{toast.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="rounded p-0.5 opacity-70 hover:opacity-100"
+            aria-label="Dismiss message"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
+
+      {/* Top Mobile View Switcher */}
+      {modeSwitcherBar}
 
       {/* Mobile View Switcher */}
       <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden print:hidden">
@@ -852,52 +880,7 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 </select>
               </div>
 
-              <div className="min-w-0">
-                <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Height (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={report.patientHeight ?? ''}
-                  onChange={(e) =>
-                    setReport((p) => ({ ...p, patientHeight: e.target.value }))
-                  }
-                  placeholder="e.g. 170 cm"
-                  className="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="min-w-0">
-                <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Weight (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={report.patientWeight ?? ''}
-                  onChange={(e) =>
-                    setReport((p) => ({ ...p, patientWeight: e.target.value }))
-                  }
-                  placeholder="e.g. 68 kg"
-                  className="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="col-span-2 sm:col-span-1">
-                <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Phone Number
-                </label>
-                <input
-                  type="tel"
-                  value={report.patientPhone}
-                  onChange={(e) =>
-                    setReport((p) => ({ ...p, patientPhone: e.target.value }))
-                  }
-                  placeholder="Optional"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="col-span-2 sm:col-span-1">
+              <div className="col-span-2">
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Referred By
                 </label>
@@ -957,54 +940,127 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                   className="w-full min-w-0 rounded-xl border border-slate-300 px-2 py-2 text-xs sm:px-3 sm:text-sm"
                 />
               </div>
+
+              {/* Optional Patient Details Accordion (Height, Weight, Phone Number) */}
+              <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50/70">
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalPatient((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-700"
+                >
+                  <span className="truncate">
+                    Optional Details (Height, Weight, Phone)
+                    {!showOptionalPatient && optionalSummary ? (
+                      <span className="ml-2 font-normal text-teal-700">
+                        {optionalSummary}
+                      </span>
+                    ) : null}
+                  </span>
+                  {showOptionalPatient ? (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                  )}
+                </button>
+
+                {showOptionalPatient && (
+                  <div className="grid grid-cols-2 gap-2.5 border-t border-slate-200 p-3 sm:gap-3">
+                    <div className="min-w-0">
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Height (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={report.patientHeight ?? ''}
+                        onChange={(e) =>
+                          setReport((p) => ({
+                            ...p,
+                            patientHeight: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. 170 cm"
+                        className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Weight (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={report.patientWeight ?? ''}
+                        onChange={(e) =>
+                          setReport((p) => ({
+                            ...p,
+                            patientWeight: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. 68 kg"
+                        className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    <div className="col-span-2">
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Phone Number
+                      </label>
+                      <input
+                        type="tel"
+                        value={report.patientPhone}
+                        onChange={(e) =>
+                          setReport((p) => ({
+                            ...p,
+                            patientPhone: e.target.value,
+                          }))
+                        }
+                        placeholder="Optional"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Test Picker */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">
-                2. Select Lab Tests{' '}
-                <span className="font-normal text-xs text-slate-500">
-                  (Click to select or deselect)
-                </span>
-              </h2>
-              <button
-                type="button"
-                onClick={handleAddBlankCustomTest}
-                className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Blank Custom Test
-              </button>
-            </div>
+            <h2 className="mb-3 text-sm font-bold text-slate-900">
+              2. Select Lab Tests{' '}
+              <span className="text-xs font-normal text-slate-500">
+                (Click to select or deselect)
+              </span>
+            </h2>
 
-            {/* Search Bar & Department Filter */}
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            {/* Combined Search Bar + Department Filter */}
+            <div className="flex items-center rounded-xl border border-slate-300 bg-white focus-within:border-teal-600">
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <Search className="pointer-events-none ml-3 h-4 w-4 shrink-0 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search CBC, LFT, Thyroid, Urine, Dengue, Iron..."
-                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-8 text-sm"
+                  placeholder="Search CBC, LFT, Thyroid..."
+                  className="w-full min-w-0 bg-transparent py-2 pl-2.5 pr-7 text-sm focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Clear search"
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2 text-slate-400 hover:text-slate-600"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 )}
               </div>
+              <div className="h-5 w-px shrink-0 bg-slate-200" />
               <select
                 value={selectedDept}
                 onChange={(e) => setSelectedDept(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                aria-label="Filter by department"
+                className="max-w-[130px] shrink-0 rounded-r-xl bg-transparent py-2 pl-2.5 pr-2 text-xs font-medium text-slate-700 focus:outline-none sm:max-w-[165px] sm:text-sm"
               >
                 {departments.map((d) => (
                   <option key={d} value={d}>
@@ -1108,6 +1164,15 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
                 </div>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={handleAddBlankCustomTest}
+              className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Blank Custom Test
+            </button>
           </div>
 
           {/* Result Entry Cards */}
@@ -1145,132 +1210,148 @@ export function ReportEditor({ initialReport }: ReportEditorProps) {
             mobileTab === 'entry' && 'hidden lg:block'
           )}
         >
-          <div className="rounded-2xl border border-slate-200 bg-slate-200/70 p-2 sm:p-4 print:border-none print:bg-white print:p-0">
-            <div
-              ref={previewWrapRef}
-              className="print-unscaled-wrap w-full overflow-hidden print:overflow-visible"
-              style={
-                previewLayout.height
-                  ? { height: `${previewLayout.height}px` }
-                  : undefined
-              }
-            >
-              <div
-                ref={previewSheetWrapRef}
-                className="print-unscaled origin-top-left"
-                style={
-                  previewLayout.scale < 1
-                    ? {
-                        width: '794px',
-                        transform: `scale(${previewLayout.scale})`,
-                      }
-                    : undefined
-                }
-              >
-                <ReportPrintTemplate ref={printRef} report={report} lab={lab} />
-              </div>
-            </div>
-          </div>
+          <A4PreviewScaler triggerKey={{ mobileTab, report }}>
+            <ReportPrintTemplate ref={printRef} report={report} lab={lab} />
+          </A4PreviewScaler>
         </div>
       </div>
 
-      {/* Mobile Bottom Action Bar */}
-      <div className="fixed bottom-[57px] left-0 right-0 z-20 border-t border-slate-200 bg-white/95 px-2.5 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur md:bottom-0 lg:hidden print:hidden">
-        <div className="mx-auto flex max-w-3xl items-center gap-1.5">
-          {isVerifiedLocked && isDirty && persistedReport && (
-            <button
-              type="button"
-              onClick={() => {
-                setReport(persistedReport);
-                setToast(null);
-              }}
-              title="Discard Edits"
-              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
+      {/* Mobile Floating Toast when triggered near bottom */}
+      {toast && (
+        <div
+          className={cn(
+            'fixed bottom-[154px] left-3 right-3 z-30 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-lg md:bottom-[104px] lg:hidden print:hidden',
+            toast.type === 'ok'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
           )}
-
+        >
+          <div className="flex items-center gap-2">
+            {toast.type === 'ok' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+            )}
+            <span>{toast.text}</span>
+          </div>
           <button
             type="button"
-            disabled={saving || (isVerifiedLocked && !isDirty)}
-            onClick={() => void handleSave(false)}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-slate-900 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            onClick={() => setToast(null)}
+            className="rounded p-0.5 opacity-70 hover:opacity-100"
+            aria-label="Dismiss notification"
           >
-            <Save className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">
-              {saving
-                ? 'Saving...'
-                : isVerifiedLocked
-                ? 'Save New'
-                : 'Save'}
-            </span>
+            <X className="h-3.5 w-3.5" />
           </button>
+        </div>
+      )}
 
-          {canVerify && (
+      {/* Mobile Bottom Switcher + Action Bar */}
+      <div className="fixed bottom-[57px] left-0 right-0 z-20 space-y-2 border-t border-slate-200 bg-white/95 px-2.5 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur md:bottom-0 lg:hidden print:hidden">
+        <div className="mx-auto max-w-3xl space-y-2">
+          {modeSwitcherBar}
+
+          <div className="flex items-center gap-1.5">
+            {isVerifiedLocked && isDirty && persistedReport && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReport(persistedReport);
+                  setToast(null);
+                }}
+                title="Discard Edits"
+                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
+
             <button
               type="button"
               disabled={saving || (isVerifiedLocked && !isDirty)}
-              onClick={() => void handleSave(true)}
-              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              onClick={() => void handleSave(false)}
+              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-slate-900 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
             >
-              <FileCheck2 className="h-3.5 w-3.5 shrink-0" />
+              <Save className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">
-                {isVerifiedLocked
-                  ? isDirty
-                    ? 'Verify New'
-                    : 'Verified'
-                  : 'Verify'}
+                {saving
+                  ? 'Saving...'
+                  : isVerifiedLocked
+                  ? 'Save New'
+                  : 'Save'}
               </span>
             </button>
-          )}
 
-          <button
-            type="button"
-            disabled={!canExport}
-            title={
-              !pdfAllowed
-                ? 'Subscription expired — renew to print reports'
-                : canExport
-                ? 'Print A4 Report'
-                : 'Save and verify report first to print'
-            }
-            onClick={() => handleRequestPrint()}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Printer className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Print</span>
-          </button>
+            {canVerify && (
+              <button
+                type="button"
+                disabled={saving || (isVerifiedLocked && !isDirty)}
+                onClick={() => void handleSave(true)}
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                <FileCheck2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {isVerifiedLocked
+                    ? isDirty
+                      ? 'Verify New'
+                      : 'Verified'
+                    : 'Verify'}
+                </span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            disabled={downloadingPdf || !canExport}
-            title={
-              !pdfAllowed
-                ? 'Subscription expired — renew to download PDF'
-                : canExport
-                ? 'Download PDF Report'
-                : 'Save and verify report first to download PDF'
-            }
-            onClick={() => void handleDownloadPdf(false)}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Download className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">
-              {downloadingPdf ? '...' : 'PDF'}
-            </span>
-          </button>
+            <button
+              type="button"
+              title={
+                !pdfAllowed
+                  ? 'Subscription expired — renew to print reports'
+                  : canExport
+                  ? 'Print A4 Report'
+                  : 'Verify the report first to print'
+              }
+              onClick={() => handleRequestPrint()}
+              className={cn(
+                'inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50',
+                !canExport && 'opacity-55'
+              )}
+            >
+              <Printer className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Print</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={downloadingPdf || !canExport}
-            onClick={() => void handleDownloadPdf(true)}
-            className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-            title={canExport ? 'Share PDF' : 'Save and verify report first'}
-            aria-label="Share PDF"
-          >
-            <Share2 className="h-4 w-4" />
-          </button>
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              title={
+                !pdfAllowed
+                  ? 'Subscription expired — renew to download PDF'
+                  : canExport
+                  ? 'Download PDF Report'
+                  : 'Verify the report first to download PDF'
+              }
+              onClick={() => void handleDownloadPdf(false)}
+              className={cn(
+                'inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-50',
+                !canExport && 'opacity-55'
+              )}
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{downloadingPdf ? '...' : 'PDF'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={() => void handleDownloadPdf(true)}
+              className={cn(
+                'inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50 disabled:opacity-50',
+                !canExport && 'opacity-55'
+              )}
+              title={canExport ? 'Share PDF' : 'Verify the report first to share'}
+              aria-label="Share PDF"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Edit3,
   FlaskConical,
   Lock,
@@ -21,9 +23,26 @@ import {
 } from '@/lib/offline/sync';
 import {
   ParameterInputType,
+  ReferenceRangeRule,
   TestParameter,
   TestTemplate,
 } from '@/types/pathology';
+import { cn } from '@/lib/utils';
+
+function formatRangeSummary(ranges: ReferenceRangeRule[]): string {
+  if (!ranges || ranges.length === 0) return '—';
+  return ranges
+    .map((r) => {
+      const prefix = r.sex !== 'all' ? `${r.sex}: ` : '';
+      if (r.displayText) return `${prefix}${r.displayText}`;
+      if (r.min !== undefined || r.max !== undefined) {
+        return `${prefix}${r.min ?? ''} - ${r.max ?? ''}`;
+      }
+      return '';
+    })
+    .filter(Boolean)
+    .join(' | ') || '—';
+}
 
 export default function TestCatalogPage() {
   const { lab, profile } = useAppContext();
@@ -31,6 +50,10 @@ export default function TestCatalogPage() {
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [editing, setEditing] = useState<TestTemplate | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
+  const [openDepartments, setOpenDepartments] = useState<
+    Record<string, boolean>
+  >({});
+  const [openTestIds, setOpenTestIds] = useState<Record<string, boolean>>({});
 
   const canEditCatalog = canUserEditLabCatalog(profile);
 
@@ -40,12 +63,39 @@ export default function TestCatalogPage() {
     void loadTestTemplates(lab?.id ?? null).then((list) => {
       if (!active) return;
       setTemplates(list);
+      if (list.length > 0) {
+        const firstDept = list[0].department;
+        setOpenDepartments((prev) =>
+          Object.keys(prev).length === 0 ? { [firstDept]: true } : prev
+        );
+      }
       setLoadingTemplates(false);
     });
     return () => {
       active = false;
     };
   }, [lab?.id]);
+
+  const groupedDepartments = useMemo(() => {
+    const map = new Map<string, TestTemplate[]>();
+    for (const tpl of templates) {
+      const dept = tpl.department || 'General';
+      if (!map.has(dept)) map.set(dept, []);
+      map.get(dept)!.push(tpl);
+    }
+    return Array.from(map.entries()).map(([department, items]) => ({
+      department,
+      items,
+    }));
+  }, [templates]);
+
+  const toggleDepartment = (dept: string) => {
+    setOpenDepartments((prev) => ({ ...prev, [dept]: !prev[dept] }));
+  };
+
+  const toggleTestAccordion = (id: string) => {
+    setOpenTestIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const startNewTest = () => {
     if (!canEditCatalog) return;
@@ -168,40 +218,152 @@ export default function TestCatalogPage() {
             colsClass="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.map((tpl) => (
-            <div
-              key={tpl.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-md bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-800">
-                    {tpl.code}
-                  </span>
-                  <span className="text-[11px] font-medium text-slate-500">
-                    {tpl.labId ? 'Lab Customized' : 'Master Catalog'}
-                  </span>
-                </div>
-                <h2 className="mt-2 font-bold text-slate-900">{tpl.name}</h2>
-                <p className="text-xs text-slate-500">
-                  {tpl.department} • {tpl.parameters.length} parameters •{' '}
-                  {tpl.sampleType}
-                </p>
-              </div>
-              {canEditCatalog && (
-                <button
-                  type="button"
-                  onClick={() => startCustomize(tpl)}
-                  className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          <div className="space-y-3">
+            {groupedDepartments.map(({ department, items }) => {
+              const deptOpen = openDepartments[department] ?? false;
+              return (
+                <section
+                  key={department}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
                 >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  {tpl.labId ? 'Edit Test' : 'Customize for Lab'}
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleDepartment(department)}
+                    className="flex w-full items-center justify-between gap-3 bg-slate-50/80 px-4 py-3 text-left hover:bg-slate-100/70"
+                  >
+                    <div className="flex items-center gap-2">
+                      {deptOpen ? (
+                        <ChevronDown className="h-4 w-4 text-teal-700" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      )}
+                      <FlaskConical className="h-4 w-4 text-teal-700" />
+                      <span className="text-sm font-bold text-slate-900">
+                        {department}
+                      </span>
+                    </div>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                      {items.length} {items.length === 1 ? 'test' : 'tests'}
+                    </span>
+                  </button>
+
+                  {deptOpen && (
+                    <div className="divide-y divide-slate-100 border-t border-slate-200">
+                      {items.map((tpl) => {
+                        const testOpen = openTestIds[tpl.id] ?? false;
+                        return (
+                          <div key={tpl.id} className="bg-white">
+                            <button
+                              type="button"
+                              onClick={() => toggleTestAccordion(tpl.id)}
+                              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/70"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {testOpen ? (
+                                    <ChevronDown className="h-4 w-4 shrink-0 text-teal-700" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                                  )}
+                                  <span className="rounded-md bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-800">
+                                    {tpl.code}
+                                  </span>
+                                  <span className="font-semibold text-slate-900">
+                                    {tpl.name}
+                                  </span>
+                                  <span
+                                    className={cn(
+                                      'rounded-full px-2 py-0.5 text-[10px] font-medium',
+                                      tpl.labId
+                                        ? 'bg-sky-50 text-sky-700'
+                                        : 'bg-slate-100 text-slate-600'
+                                    )}
+                                  >
+                                    {tpl.labId
+                                      ? 'Lab Customized'
+                                      : 'Master Catalog'}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 pl-6 text-xs text-slate-500">
+                                  {tpl.parameters.length} parameters •{' '}
+                                  {tpl.sampleType}
+                                  {tpl.method ? ` • ${tpl.method}` : ''}
+                                </div>
+                              </div>
+                            </button>
+
+                            {testOpen && (
+                              <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-3 sm:px-6">
+                                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                                  <table className="w-full text-left text-xs">
+                                    <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                      <tr>
+                                        <th className="px-3 py-2">Parameter</th>
+                                        <th className="px-3 py-2">Unit</th>
+                                        <th className="px-3 py-2">
+                                          Biological Reference Range
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {tpl.parameters.map((param) => (
+                                        <tr key={param.id}>
+                                          <td className="px-3 py-2 font-medium text-slate-900">
+                                            {param.name}
+                                            {param.formula && (
+                                              <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-mono text-indigo-700">
+                                                = {param.formula}
+                                              </span>
+                                            )}
+                                          </td>
+                                          <td className="px-3 py-2 text-slate-600">
+                                            {param.unit || '—'}
+                                          </td>
+                                          <td className="px-3 py-2 text-slate-700">
+                                            {formatRangeSummary(
+                                              param.referenceRanges
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+
+                                {tpl.notesTemplate && (
+                                  <p className="mt-2 text-xs text-slate-600">
+                                    <span className="font-semibold">
+                                      Clinical Note:
+                                    </span>{' '}
+                                    {tpl.notesTemplate}
+                                  </p>
+                                )}
+
+                                {canEditCatalog && (
+                                  <div className="mt-3 flex justify-end">
+                                    <button
+                                      type="button"
+                                      onClick={() => startCustomize(tpl)}
+                                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                      {tpl.labId
+                                        ? 'Edit Test'
+                                        : 'Customize for Lab'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         )}
 
         {/* Test Builder / Customizer Modal */}
